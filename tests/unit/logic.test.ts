@@ -79,6 +79,13 @@ describe("WhatsApp helpers", () => {
   it("builds a text payload without '+'", () => {
     expect(buildWhatsAppPayload({ phoneNumberId: "1", accessToken: "t" }, { to: "+919876543210", body: "hi" })).toMatchObject({ to: "919876543210", type: "text", text: { body: "hi" } });
   });
+  it("maps template variables to first name + message when configured", () => {
+    const p = buildWhatsAppPayload(
+      { phoneNumberId: "1", accessToken: "t", useTemplate: true, templateName: "fu", templateLanguage: "en", templateParams: "name_message" },
+      { to: "+919876543210", body: "Invoice due", contactFirstName: "Asha" },
+    ) as { template: { components: Array<{ parameters: Array<{ text: string }> }> } };
+    expect(p.template.components[0].parameters.map((x) => x.text)).toEqual(["Asha", "Invoice due"]);
+  });
   it("verifies X-Hub-Signature-256", () => {
     const body = '{"a":1}';
     const sig = "sha256=" + createHmac("sha256", "s3cret").update(body).digest("hex");

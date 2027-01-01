@@ -631,7 +631,10 @@ export function Composer({
           {/* Timeline preview */}
           <aside className="min-w-0 md:sticky md:top-8 md:self-start">
             <div className="rounded-2xl border bg-card p-4">
-              <h3 className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Your loop</h3>
+              <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Your loop</h3>
+              <p className="mb-3 text-[11px] text-muted-foreground" suppressHydrationWarning>
+                Times shown in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Quiet hours (Settings) may shift sends.
+              </p>
               <ol className="relative space-y-3 border-l border-dashed border-primary/40 pl-4" data-testid="timeline">
                 {timeline.map((t, i) => (
                   <li key={i} className="relative">

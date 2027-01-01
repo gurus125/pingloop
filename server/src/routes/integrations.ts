@@ -69,6 +69,7 @@ export default async function integrationRoutes(app: FastifyInstance) {
           templateName: v.templateName,
           templateLanguage: v.templateLanguage,
           templateHasBodyParam: v.templateHasBodyParam,
+          templateParams: v.templateParams,
         },
         { accessToken: v.accessToken, appSecret: v.appSecret },
       );

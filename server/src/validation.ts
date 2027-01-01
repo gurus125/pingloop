@@ -99,6 +99,7 @@ export const whatsappIntegrationSchema = z.object({
   templateName: z.string().trim().max(512).optional().default(""),
   templateLanguage: z.string().trim().max(16).optional().default("en"),
   templateHasBodyParam: z.boolean().default(true),
+  templateParams: z.enum(["message", "name_message"]).default("message"),
 });
 
 export const emailIntegrationSchema = z.object({

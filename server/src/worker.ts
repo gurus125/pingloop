@@ -24,6 +24,7 @@ import { runRetention } from "./retention";
 import { child } from "./logger";
 import { assertConfig } from "./config-check";
 import { VERSION } from "./version";
+import { alertError } from "./alerts";
 
 const log = child("worker");
 const WORKER_ID = `${os.hostname()}:${process.pid}`;
@@ -60,8 +61,13 @@ async function main() {
     worker = new Worker<JobData>(QUEUE_NAME, handle, {
       connection: createRedis(true),
       concurrency: Number(process.env.WORKER_CONCURRENCY ?? 8),
+      // Global throughput guard across all workers (ENG-12). Meta's default is ~80 msg/s per number.
+      limiter: { max: Number(process.env.WORKER_RATE_LIMIT_PER_SEC ?? 40), duration: 1000 },
     });
-    worker.on("failed", (job, err) => log.warn({ job: job?.name, jobId: job?.id, err: err.message }, "job failed"));
+    worker.on("failed", (job, err) => {
+      log.warn({ job: job?.name, jobId: job?.id, err: err.message }, "job failed");
+      if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) alertError("worker", err, { job: job.name, jobId: job.id });
+    });
     worker.on("error", (err) => log.error({ err: err.message }, "worker error"));
     await worker.waitUntilReady();
     log.info({ queue: QUEUE_NAME }, "BullMQ worker ready");
@@ -78,6 +84,7 @@ async function main() {
         if (r.due || r.pending || r.stuck) log.info(r, "sweep");
       } catch (e) {
         log.error({ err: (e as Error).message }, "sweep error");
+        alertError("sweep", e);
       } finally {
         running = null;
       }

@@ -20,6 +20,8 @@ import cronRoutes from "./routes/cron";
 import publicRoutes from "./routes/public";
 import suppressionRoutes from "./routes/suppressions";
 import { registerMetrics } from "./metrics";
+import { alertError } from "./alerts";
+import { openApiDocument } from "./openapi";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -113,6 +115,12 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     },
   });
 
+  // Slow-request log (PERF-03). DB-level: set log_min_duration_statement on Postgres.
+  const slowMs = Number(process.env.SLOW_REQUEST_MS ?? 1000);
+  app.addHook("onResponse", async (req, reply) => {
+    if (reply.elapsedTime > slowMs) logger.warn({ requestId: req.id, route: req.routeOptions?.url, ms: Math.round(reply.elapsedTime), status: reply.statusCode }, "slow request");
+  });
+
   // Security + caching headers on every API response.
   app.addHook("onSend", async (req, reply, payload) => {
     reply.header("x-request-id", req.id);
@@ -171,6 +179,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     if (e.statusCode === 413) return reply.status(413).send({ error: "Request body is too large.", requestId });
     if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ error: e.message, requestId });
     logger.error({ err, requestId, url: req.url, method: req.method }, "unhandled error");
+    alertError("api", err, { requestId, route: `${req.method} ${req.routeOptions?.url ?? req.url}` });
     return reply.status(500).send({ error: "Something went wrong", requestId });
   });
   app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: "Not found", requestId: req.id }));
@@ -194,6 +203,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   app.get("/healthz", livenessHandler);
   app.get("/api/healthz", livenessHandler);
   app.get("/readyz", readinessHandler);
+  app.get("/api/docs.json", async () => openApiDocument(env.appUrl));
   app.get("/api/readyz", readinessHandler);
 
   return app;

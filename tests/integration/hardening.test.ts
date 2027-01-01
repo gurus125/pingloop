@@ -80,6 +80,16 @@ describe("HTTP hardening", () => {
   });
 });
 
+describe("API documentation", () => {
+  it("serves an OpenAPI 3.1 document", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/docs.json" });
+    expect(res.statusCode).toBe(200);
+    const doc = res.json();
+    expect(doc.openapi).toBe("3.1.0");
+    expect(Object.keys(doc.paths)).toEqual(expect.arrayContaining(["/api/followups", "/api/auth/login", "/api/webhooks/whatsapp"]));
+  });
+});
+
 describe("health and readiness", () => {
   it("liveness is always cheap and public", async () => {
     const res = await app.inject({ method: "GET", url: "/healthz" });

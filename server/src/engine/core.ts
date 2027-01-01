@@ -230,11 +230,11 @@ export async function deliverMessage(messageId: string): Promise<DeliverResult> 
       // Outside the 24h customer-service window free-form text is rejected by Meta (131047):
       // fall back to the configured approved template automatically.
       let forceTemplate = false;
-      if (!resolved.creds.useTemplate && resolved.creds.templateName && msg.contact_id) {
-        const [c] = await sql<{ last_whatsapp_inbound_at: Date | null }[]>`select last_whatsapp_inbound_at from contacts where id = ${msg.contact_id}`;
-        forceTemplate = !insideServiceWindow(c?.last_whatsapp_inbound_at);
-      }
-      result = await sendWhatsApp(resolved.creds, { to: msg.to_address, body: msg.body, forceTemplate });
+      const [c] = msg.contact_id
+        ? await sql<{ name: string; last_whatsapp_inbound_at: Date | null }[]>`select name, last_whatsapp_inbound_at from contacts where id = ${msg.contact_id}`
+        : [];
+      if (!resolved.creds.useTemplate && resolved.creds.templateName) forceTemplate = !insideServiceWindow(c?.last_whatsapp_inbound_at);
+      result = await sendWhatsApp(resolved.creds, { to: msg.to_address, body: msg.body, forceTemplate, contactFirstName: c?.name.split(/\s+/)[0] });
     } else {
       let inReplyTo: string | null = null;
       if (msg.followup_id && (msg.attempt_no ?? 1) > 1) {

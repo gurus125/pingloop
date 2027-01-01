@@ -13,6 +13,8 @@ export interface WhatsAppCredentials {
   templateName?: string;
   templateLanguage?: string;
   templateHasBodyParam?: boolean;
+  /** "message": {{1}} = message (default). "name_message": {{1}} = contact first name, {{2}} = message. */
+  templateParams?: "message" | "name_message";
 }
 
 export interface WhatsAppSendInput {
@@ -20,6 +22,8 @@ export interface WhatsAppSendInput {
   body: string;
   /** Force a template send even if the integration prefers free-form text. */
   forceTemplate?: boolean;
+  /** Used by templates with a name variable. */
+  contactFirstName?: string;
 }
 
 // Error codes that are worth retrying. Everything else is treated as permanent.
@@ -50,7 +54,20 @@ export function buildWhatsAppPayload(creds: WhatsAppCredentials, input: WhatsApp
         name: creds.templateName,
         language: { code: creds.templateLanguage || "en" },
         ...(creds.templateHasBodyParam !== false
-          ? { components: [{ type: "body", parameters: [{ type: "text", text: input.body.slice(0, 1024) }] }] }
+          ? {
+              components: [
+                {
+                  type: "body",
+                  parameters:
+                    creds.templateParams === "name_message"
+                      ? [
+                          { type: "text", text: (input.contactFirstName || "there").slice(0, 60) },
+                          { type: "text", text: input.body.slice(0, 1024) },
+                        ]
+                      : [{ type: "text", text: input.body.slice(0, 1024) }],
+                },
+              ],
+            }
           : {}),
       },
     };

@@ -2,7 +2,11 @@ import type { NextConfig } from "next";
 
 const backendUrl = (process.env.BACKEND_URL ?? "http://127.0.0.1:4000").replace(/\/$/, "");
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { version } = require("./package.json") as { version: string };
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_APP_VERSION: version },
   // Every authenticated screen is per-user and dynamic, so Cache Components/PPR add nothing here.
   cacheComponents: false,
   // Standalone output keeps the Docker image small (see Dockerfile).
@@ -23,6 +27,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
       {
         source: "/(.*)",
         headers: [

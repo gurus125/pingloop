@@ -198,6 +198,7 @@ export function WhatsAppForm({
   const [templateName, setTemplateName] = useState(String(c.templateName ?? ""));
   const [templateLanguage, setTemplateLanguage] = useState(String(c.templateLanguage ?? "en"));
   const [templateHasBodyParam, setTemplateHasBodyParam] = useState(c.templateHasBodyParam !== false);
+  const [templateParams, setTemplateParams] = useState<"message" | "name_message">((c.templateParams as "message" | "name_message") ?? "message");
   const [saving, setSaving] = useState(false);
 
   async function save(e: React.FormEvent) {
@@ -217,6 +218,7 @@ export function WhatsAppForm({
         templateName,
         templateLanguage,
         templateHasBodyParam,
+        templateParams,
       }),
     });
     const json = await res.json().catch(() => ({}));
@@ -290,6 +292,7 @@ export function WhatsAppForm({
                   setTemplateName(t.name);
                   setTemplateLanguage(t.language);
                   setTemplateHasBodyParam(t.bodyParams > 0);
+                  setTemplateParams(t.bodyParams >= 2 ? "name_message" : "message");
                 }}
               />
               <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
@@ -298,8 +301,19 @@ export function WhatsAppForm({
               </div>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Switch checked={templateHasBodyParam} onCheckedChange={setTemplateHasBodyParam} />
-                Template body has one text variable ({"{{1}}"})
+                Template body has variables
               </label>
+              {templateHasBodyParam && (
+                <select
+                  aria-label="Template variables"
+                  value={templateParams}
+                  onChange={(e) => setTemplateParams(e.target.value as "message" | "name_message")}
+                  className="h-9 w-full rounded-lg border bg-background px-2 text-sm"
+                >
+                  <option value="message">{"{{1}}"} = your message</option>
+                  <option value="name_message">{"{{1}}"} = contact first name, {"{{2}}"} = your message</option>
+                </select>
+              )}
               <label className="flex items-center justify-between gap-4 border-t pt-3">
                 <span className="text-xs text-muted-foreground">Always send as template (even inside the 24-hour window)</span>
                 <Switch checked={useTemplate} onCheckedChange={setUseTemplate} aria-label="Always send as template" />

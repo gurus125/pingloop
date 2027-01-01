@@ -92,7 +92,16 @@ export default async function SettingsPage() {
           </div>
         </section>
         <NativeServerSetting />
-        <p className="text-center text-xs text-muted-foreground">PingLoop · One touch. Every follow-up handled.</p>
+        <p className="text-center text-xs text-muted-foreground">
+          PingLoop {process.env.NEXT_PUBLIC_APP_VERSION ? `v${process.env.NEXT_PUBLIC_APP_VERSION}` : ""} · One touch. Every follow-up handled. ·{" "}
+          <Link href="/privacy" className="underline underline-offset-2">
+            Privacy
+          </Link>{" "}
+          ·{" "}
+          <Link href="/terms" className="underline underline-offset-2">
+            Terms
+          </Link>
+        </p>
       </div>
     </PageContainer>
   );
