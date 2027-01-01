@@ -1,0 +1,580 @@
+"use client";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { toast } from "sonner";
+import { ArrowLeft, Mail, MessageCircle, Loader2, Check, ChevronDown, FlaskConical, Send, UserRound, Clock, Flag, Repeat, CalendarX2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { projectSchedule, humanInterval } from "@/lib/engine/schedule";
+import { smartDate } from "@/lib/format";
+import { ContactAvatar } from "@/components/app/badges";
+import type { Channel, Priority } from "@/lib/types";
+
+interface ContactOption {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+}
+
+const CADENCES = [
+  { label: "1 hour", minutes: 60 },
+  { label: "4 hours", minutes: 240 },
+  { label: "1 day", minutes: 1440 },
+  { label: "2 days", minutes: 2880 },
+  { label: "1 week", minutes: 10080 },
+];
+const DEADLINES = [
+  { label: "None", days: 0 },
+  { label: "Tomorrow", days: 1 },
+  { label: "3 days", days: 3 },
+  { label: "1 week", days: 7 },
+  { label: "2 weeks", days: 14 },
+];
+const PRIORITIES: { value: Priority; label: string; cls: string }[] = [
+  { value: "low", label: "Low", cls: "" },
+  { value: "normal", label: "Normal", cls: "" },
+  { value: "high", label: "High", cls: "data-[on=true]:bg-warning/20 data-[on=true]:text-foreground" },
+  { value: "urgent", label: "Urgent", cls: "data-[on=true]:bg-destructive/15 data-[on=true]:text-destructive" },
+];
+
+function toLocalInput(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function Chip({ on, onClick, children, className, testId }: { on: boolean; onClick: () => void; children: React.ReactNode; className?: string; testId?: string }) {
+  return (
+    <button
+      type="button"
+      data-on={on}
+      data-testid={testId}
+      onClick={onClick}
+      className={cn(
+        "h-9 shrink-0 rounded-full border px-3.5 text-sm font-medium text-muted-foreground transition active:scale-95",
+        "data-[on=true]:border-transparent data-[on=true]:bg-primary data-[on=true]:text-primary-foreground",
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Section({ icon: Icon, title, children, aside }: { icon: React.ElementType; title: string; children: React.ReactNode; aside?: React.ReactNode }) {
+  return (
+    <section className="space-y-2.5">
+      <div className="flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <Icon className="size-3.5" /> {title}
+        </h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Composer({
+  contacts,
+  defaults,
+  initialContactId,
+  mock,
+}: {
+  contacts: ContactOption[];
+  defaults: { channels: Channel[]; intervalMinutes: number };
+  initialContactId?: string;
+  mock: { whatsapp: boolean; email: boolean };
+}) {
+  const router = useRouter();
+  const initial = contacts.find((c) => c.id === initialContactId);
+  const [contactId, setContactId] = useState<string | null>(initial?.id ?? null);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [phone, setPhone] = useState(initial?.phone ?? "");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [showSuggest, setShowSuggest] = useState(false);
+  const [channels, setChannels] = useState<Channel[]>(() => {
+    if (initial) {
+      const c: Channel[] = [];
+      if (initial.phone) c.push("whatsapp");
+      if (initial.email) c.push("email");
+      return c.length ? c : defaults.channels;
+    }
+    return defaults.channels.length ? defaults.channels : ["whatsapp"];
+  });
+  const [message, setMessage] = useState("");
+  const [sameFollowup, setSameFollowup] = useState(false);
+  const [followup, setFollowup] = useState("");
+  const [subject, setSubject] = useState("");
+  const [interval, setIntervalMin] = useState(defaults.intervalMinutes || 1440);
+  const [customInterval, setCustomInterval] = useState(!CADENCES.some((c) => c.minutes === (defaults.intervalMinutes || 1440)));
+  const [customValue, setCustomValue] = useState(String(defaults.intervalMinutes || 1440));
+  const [customUnit, setCustomUnit] = useState<"minutes" | "hours" | "days">("minutes");
+  const [deadlineDays, setDeadlineDays] = useState<number | "custom">(7);
+  const [deadlineCustom, setDeadlineCustom] = useState(toLocalInput(new Date(Date.now() + 5 * 86400_000)));
+  const [priority, setPriority] = useState<Priority>("normal");
+  const [maxAttempts, setMaxAttempts] = useState(4);
+  const [stopOnReply, setStopOnReply] = useState(true);
+  const [scheduleLater, setScheduleLater] = useState(false);
+  const [startAt, setStartAt] = useState(toLocalInput(new Date(Date.now() + 60 * 60_000)));
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  const suggestions = useMemo(() => {
+    const q = name.trim().toLowerCase();
+    if (!q || contactId) return [];
+    return contacts.filter((c) => c.name.toLowerCase().includes(q) || c.phone?.includes(q) || c.email?.toLowerCase().includes(q)).slice(0, 5);
+  }, [name, contacts, contactId]);
+
+  const effectiveInterval = customInterval
+    ? Math.max(1, Math.round(Number(customValue || 0) * (customUnit === "days" ? 1440 : customUnit === "hours" ? 60 : 1)))
+    : interval;
+
+  const startDate = scheduleLater && startAt ? new Date(startAt) : new Date();
+  const deadline =
+    deadlineDays === "custom" ? (deadlineCustom ? new Date(deadlineCustom) : null) : deadlineDays > 0 ? new Date(startDate.getTime() + deadlineDays * 86400_000) : null;
+
+  const timeline = useMemo(
+    () => projectSchedule({ maxAttempts, intervalMinutes: effectiveInterval, deadline, attemptsMade: 0 }, startDate, 8),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [maxAttempts, effectiveInterval, deadline?.getTime(), startDate.getTime() / 60000 | 0],
+  );
+
+  function pickContact(c: ContactOption) {
+    setContactId(c.id);
+    setName(c.name);
+    setPhone(c.phone ?? "");
+    setEmail(c.email ?? "");
+    const ch: Channel[] = [];
+    if (c.phone) ch.push("whatsapp");
+    if (c.email) ch.push("email");
+    if (ch.length) setChannels(ch);
+    setShowSuggest(false);
+  }
+
+  function toggleChannel(c: Channel | "both") {
+    if (c === "both") setChannels(["whatsapp", "email"]);
+    else setChannels([c]);
+  }
+  const channelMode = channels.length === 2 ? "both" : channels[0];
+  const anyMock = channels.some((c) => mock[c]);
+
+  async function submit() {
+    setErrors({});
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/followups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contactId,
+          contactName: name,
+          phone: channels.includes("whatsapp") || phone ? phone : null,
+          email: channels.includes("email") || email ? email : null,
+          channels,
+          subject: channels.includes("email") ? subject || null : null,
+          initialMessage: message,
+          followupMessage: sameFollowup ? null : followup || null,
+          intervalMinutes: effectiveInterval,
+          deadline: deadline ? deadline.toISOString() : null,
+          startAt: scheduleLater ? startDate.toISOString() : null,
+          priority,
+          maxAttempts,
+          stopOnReply,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        if (json.fieldErrors) setErrors(json.fieldErrors);
+        toast.error(json.error ?? "Could not start the follow-up");
+        if (res.status === 409 && json.details?.followupId) router.push(`/loops/${json.details.followupId}`);
+        return;
+      }
+      toast.success(scheduleLater ? "Follow-up scheduled" : "Loop started — first message is on its way", {
+        description: anyMock ? "Mock mode: messages are simulated, not delivered." : undefined,
+      });
+      router.push(`/loops/${json.followup.id}`);
+      router.refresh();
+    } catch {
+      toast.error("Network error — check your connection and try again");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const canSubmit = name.trim() && message.trim() && channels.length > 0 && !submitting;
+
+  return (
+    <div className="flex min-h-dvh flex-col md:min-h-0">
+      {/* Top bar (mobile) */}
+      <div className="pt-safe sticky top-0 z-20 border-b bg-background/90 backdrop-blur md:hidden"><div className="flex h-12 items-center gap-2 px-2">
+        <button onClick={() => router.back()} className="rounded-md p-2" aria-label="Back">
+          <ArrowLeft className="size-5" />
+        </button>
+        <span className="font-semibold">New follow-up</span>
+      </div></div>
+
+      <div className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-40 md:px-8 md:pt-8 md:pb-12">
+        <div className="mb-6 hidden md:block">
+          <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
+            ← Back
+          </Link>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">New follow-up</h1>
+          <p className="text-sm text-muted-foreground">Write it once. PingLoop keeps following up until they reply.</p>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-6">
+            {/* Recipient */}
+            <Section icon={UserRound} title="To">
+              <div className="overflow-visible rounded-2xl border bg-card">
+                <div className="relative flex items-center gap-3 border-b px-3">
+                  <ContactAvatar name={name || "?"} className="size-8 text-xs" />
+                  <input
+                    aria-label="Contact name"
+                    data-testid="contact-name"
+                    placeholder="Contact name"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setContactId(null);
+                      setShowSuggest(true);
+                    }}
+                    onFocus={() => setShowSuggest(true)}
+                    onBlur={() => setTimeout(() => setShowSuggest(false), 150)}
+                    className="h-12 flex-1 bg-transparent text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
+                    autoComplete="off"
+                  />
+                  {contactId && (
+                    <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                      <Check className="size-3" /> Saved contact
+                    </span>
+                  )}
+                  {showSuggest && suggestions.length > 0 && (
+                    <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border bg-popover shadow-lg animate-pop">
+                      {suggestions.map((c) => (
+                        <button
+                          type="button"
+                          key={c.id}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => pickContact(c)}
+                          className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted"
+                        >
+                          <ContactAvatar name={c.name} className="size-8 text-xs" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">{c.name}</span>
+                            <span className="block truncate text-xs text-muted-foreground">{[c.phone, c.email].filter(Boolean).join(" · ")}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="grid sm:grid-cols-2 sm:divide-x">
+                  <div className="flex items-center gap-2 border-b px-3 sm:border-b-0">
+                    <MessageCircle className="size-4 text-[#1fa855]" />
+                    <input
+                      aria-label="Phone number"
+                      data-testid="phone"
+                      type="tel"
+                      inputMode="tel"
+                      placeholder="+91 98765 43210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 px-3">
+                    <Mail className="size-4 text-info" />
+                    <input
+                      aria-label="Email address"
+                      data-testid="email"
+                      type="email"
+                      inputMode="email"
+                      placeholder="name@company.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                    />
+                  </div>
+                </div>
+              </div>
+              {(errors.contactName || errors.phone || errors.email) && (
+                <p className="text-sm text-destructive">{errors.contactName || errors.phone || errors.email}</p>
+              )}
+            </Section>
+
+            {/* Channel */}
+            <Section icon={Send} title="Send via">
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Channel">
+                {([
+                  { v: "whatsapp", label: "WhatsApp", icon: MessageCircle, color: "text-[#1fa855]" },
+                  { v: "email", label: "Email", icon: Mail, color: "text-info" },
+                  { v: "both", label: "Both", icon: Repeat, color: "text-primary" },
+                ] as const).map((o) => (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={channelMode === o.v}
+                    key={o.v}
+                    data-testid={`channel-${o.v}`}
+                    onClick={() => toggleChannel(o.v)}
+                    className={cn(
+                      "flex h-16 flex-col items-center justify-center gap-1 rounded-2xl border bg-card text-sm font-medium transition active:scale-[0.98]",
+                      channelMode === o.v && "border-primary bg-primary/5 ring-2 ring-primary/20",
+                    )}
+                  >
+                    <o.icon className={cn("size-5", o.color)} />
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              {anyMock && (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <FlaskConical className="size-3.5 text-warning" />
+                  {channels.filter((c) => mock[c]).map((c) => (c === "whatsapp" ? "WhatsApp" : "Email")).join(" & ")} is in mock mode — messages will be simulated.{" "}
+                  <Link href="/settings/integrations" className="underline underline-offset-2">
+                    Connect
+                  </Link>
+                </p>
+              )}
+            </Section>
+
+            {/* Message */}
+            <Section icon={MessageCircle} title="Message">
+              <div className="chat-wallpaper space-y-3 rounded-2xl border p-3">
+                {channels.includes("email") && (
+                  <input
+                    aria-label="Email subject"
+                    placeholder="Email subject (optional)"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    className="h-10 w-full rounded-xl border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/30"
+                  />
+                )}
+                <div className="ml-auto max-w-[92%] rounded-2xl rounded-tr-md bg-bubble-out p-1 text-bubble-out-foreground shadow-sm">
+                  <Textarea
+                    aria-label="Initial message"
+                    data-testid="initial-message"
+                    placeholder="Hi Rahul, just checking on the signed proposal — could you send it over today?"
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    rows={3}
+                    className="min-h-20 resize-none border-0 bg-transparent text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+                  />
+                  <div className="flex justify-end px-2 pb-1 text-[11px] opacity-60">
+                    {message.length}/4096 · first message
+                  </div>
+                </div>
+                {!sameFollowup && (
+                  <div className="ml-auto max-w-[92%] rounded-2xl rounded-tr-md border border-dashed border-primary/40 bg-bubble-out/50 p-1 text-bubble-out-foreground">
+                    <Textarea
+                      aria-label="Follow-up message"
+                      data-testid="followup-message"
+                      placeholder="Follow-up message (optional) — e.g. Gentle reminder about the proposal 🙏"
+                      value={followup}
+                      onChange={(e) => setFollowup(e.target.value)}
+                      rows={2}
+                      className="min-h-14 resize-none border-0 bg-transparent text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+                    />
+                    <div className="flex justify-end px-2 pb-1 text-[11px] opacity-60">repeats on every follow-up</div>
+                  </div>
+                )}
+                <label className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
+                  <Switch checked={sameFollowup} onCheckedChange={setSameFollowup} aria-label="Reuse first message for follow-ups" />
+                  Reuse first message for follow-ups
+                </label>
+              </div>
+              {errors.initialMessage && <p className="text-sm text-destructive">{errors.initialMessage}</p>}
+            </Section>
+
+            {/* Cadence */}
+            <Section icon={Repeat} title="Follow up every" aside={<span className="text-xs text-muted-foreground">{humanInterval(effectiveInterval)}</span>}>
+              <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+                {CADENCES.map((c) => (
+                  <Chip
+                    key={c.minutes}
+                    testId={`cadence-${c.minutes}`}
+                    on={!customInterval && interval === c.minutes}
+                    onClick={() => {
+                      setCustomInterval(false);
+                      setIntervalMin(c.minutes);
+                    }}
+                  >
+                    {c.label}
+                  </Chip>
+                ))}
+                <Chip on={customInterval} onClick={() => setCustomInterval(true)} testId="cadence-custom">
+                  Custom
+                </Chip>
+              </div>
+              {customInterval && (
+                <div className="flex gap-2 animate-pop">
+                  <Input
+                    type="number"
+                    min={1}
+                    aria-label="Custom interval"
+                    data-testid="custom-interval"
+                    value={customValue}
+                    onChange={(e) => setCustomValue(e.target.value)}
+                    className="h-10 w-28"
+                  />
+                  <select
+                    aria-label="Interval unit"
+                    value={customUnit}
+                    onChange={(e) => setCustomUnit(e.target.value as typeof customUnit)}
+                    className="h-10 rounded-lg border bg-background px-3 text-sm"
+                  >
+                    <option value="minutes">minutes</option>
+                    <option value="hours">hours</option>
+                    <option value="days">days</option>
+                  </select>
+                </div>
+              )}
+            </Section>
+
+            {/* Deadline */}
+            <Section icon={CalendarX2} title="Deadline" aside={deadline && <span className="text-xs text-muted-foreground">{smartDate(deadline)}</span>}>
+              <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+                {DEADLINES.map((d) => (
+                  <Chip key={d.days} on={deadlineDays === d.days} onClick={() => setDeadlineDays(d.days)} testId={`deadline-${d.days}`}>
+                    {d.label}
+                  </Chip>
+                ))}
+                <Chip on={deadlineDays === "custom"} onClick={() => setDeadlineDays("custom")}>
+                  Pick date
+                </Chip>
+              </div>
+              {deadlineDays === "custom" && (
+                <Input type="datetime-local" aria-label="Deadline" value={deadlineCustom} onChange={(e) => setDeadlineCustom(e.target.value)} className="h-10 w-auto animate-pop" />
+              )}
+              {errors.deadline && <p className="text-sm text-destructive">{errors.deadline}</p>}
+            </Section>
+
+            {/* Priority + attempts */}
+            <div className="grid gap-6 sm:grid-cols-2">
+              <Section icon={Flag} title="Priority">
+                <div className="grid grid-cols-4 gap-1 rounded-xl border bg-muted/40 p-1">
+                  {PRIORITIES.map((p) => (
+                    <button
+                      key={p.value}
+                      type="button"
+                      data-on={priority === p.value}
+                      onClick={() => setPriority(p.value)}
+                      className={cn(
+                        "h-8 rounded-lg text-xs font-medium text-muted-foreground transition data-[on=true]:bg-background data-[on=true]:text-foreground data-[on=true]:shadow-sm",
+                        p.cls,
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </Section>
+              <Section icon={Clock} title="Max messages">
+                <div className="flex h-10 items-center justify-between rounded-xl border bg-card px-1">
+                  <button type="button" aria-label="Fewer" onClick={() => setMaxAttempts((n) => Math.max(1, n - 1))} className="size-8 rounded-lg text-lg hover:bg-muted">
+                    −
+                  </button>
+                  <span className="text-sm font-semibold tabular-nums" data-testid="max-attempts">
+                    {maxAttempts} {maxAttempts === 1 ? "message" : "messages"}
+                  </span>
+                  <button type="button" aria-label="More" onClick={() => setMaxAttempts((n) => Math.min(50, n + 1))} className="size-8 rounded-lg text-lg hover:bg-muted">
+                    +
+                  </button>
+                </div>
+              </Section>
+            </div>
+
+            {/* Advanced */}
+            <div className="rounded-2xl border bg-card">
+              <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium">
+                More options
+                <ChevronDown className={cn("size-4 transition", showAdvanced && "rotate-180")} />
+              </button>
+              {showAdvanced && (
+                <div className="space-y-4 border-t px-4 py-4 animate-pop">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <Label htmlFor="schedule-later">Schedule first message</Label>
+                      <p className="text-xs text-muted-foreground">Otherwise it goes out right away.</p>
+                    </div>
+                    <Switch id="schedule-later" checked={scheduleLater} onCheckedChange={setScheduleLater} />
+                  </div>
+                  {scheduleLater && <Input type="datetime-local" aria-label="Start time" value={startAt} onChange={(e) => setStartAt(e.target.value)} className="h-10 w-auto" />}
+                  {errors.startAt && <p className="text-sm text-destructive">{errors.startAt}</p>}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <Label htmlFor="stop-on-reply">Stop when they reply</Label>
+                      <p className="text-xs text-muted-foreground">Marks the loop complete on the first reply.</p>
+                    </div>
+                    <Switch id="stop-on-reply" checked={stopOnReply} onCheckedChange={setStopOnReply} />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Timeline preview */}
+          <aside className="min-w-0 md:sticky md:top-8 md:self-start">
+            <div className="rounded-2xl border bg-card p-4">
+              <h3 className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Your loop</h3>
+              <ol className="relative space-y-3 border-l border-dashed border-primary/40 pl-4" data-testid="timeline">
+                {timeline.map((t, i) => (
+                  <li key={i} className="relative">
+                    <span className={cn("absolute top-1.5 -left-[21px] size-2.5 rounded-full ring-4 ring-card", i === 0 ? "bg-primary" : "bg-primary/40")} />
+                    <div className="text-sm font-medium">{i === 0 ? (scheduleLater ? smartDate(t) : "Right now") : smartDate(t)}</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {i === 0 ? message || "First message" : (sameFollowup ? message : followup || message) || "Follow-up"}
+                    </div>
+                  </li>
+                ))}
+                <li className="relative">
+                  <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full bg-muted-foreground/40 ring-4 ring-card" />
+                  <div className="text-sm text-muted-foreground">
+                    {deadline && timeline.length < maxAttempts ? `Stops at deadline · ${smartDate(deadline)}` : "Stops after the last message if no reply"}
+                  </div>
+                  {stopOnReply && <div className="text-xs text-muted-foreground">…or as soon as they reply</div>}
+                </li>
+              </ol>
+              {deadline && timeline.length < maxAttempts && (
+                <p className="mt-3 rounded-lg bg-warning/10 px-2.5 py-2 text-xs text-muted-foreground">
+                  Only {timeline.length} of {maxAttempts} messages fit before the deadline.
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={submit}
+              disabled={!canSubmit}
+              data-testid="submit-desktop"
+              className="mt-4 hidden h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-bold tracking-wide text-primary-foreground shadow-lg shadow-primary/25 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-50 md:flex"
+            >
+              {submitting ? <Loader2 className="size-5 animate-spin" /> : <Check className="size-5" strokeWidth={3} />}
+              DONE – START FOLLOW-UP
+            </button>
+          </aside>
+        </div>
+      </div>
+
+      {/* Sticky DONE button (mobile) */}
+      <div className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 pt-3 backdrop-blur md:hidden">
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!canSubmit}
+          data-testid="submit"
+          className="mb-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-bold tracking-wide text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.99] disabled:opacity-50"
+        >
+          {submitting ? <Loader2 className="size-5 animate-spin" /> : <Check className="size-5" strokeWidth={3} />}
+          DONE – START FOLLOW-UP
+        </button>
+      </div>
+    </div>
+  );
+}

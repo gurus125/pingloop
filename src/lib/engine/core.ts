@@ -27,6 +27,12 @@ import { SendError, type SendResult } from "../channels/types";
 
 const LEASE_SECONDS = 120;
 
+/** First sentence/line of the message, trimmed to a sensible subject length. */
+export function defaultSubject(message: string): string {
+  const first = message.split(/\n|(?<=[.!?])\s/)[0].trim();
+  return first.length > 60 ? first.slice(0, 57).trimEnd() + "…" : first || "Following up";
+}
+
 export async function logEvent(messageId: string, userId: string, event: string, detail?: Record<string, unknown>) {
   await sql`insert into message_events (message_id, user_id, event, detail)
             values (${messageId}, ${userId}, ${event}, ${detail ? sql.json(detail as never) : null})`;
@@ -91,8 +97,8 @@ export async function processFollowup(followupId: string, now: Date = new Date()
     const body = bodyForAttempt(f.initial_message, f.followup_message, decision.attemptNo);
     const subject =
       decision.attemptNo === 1
-        ? f.subject || "Quick note"
-        : `Re: ${f.subject || "Following up"}`;
+        ? f.subject || defaultSubject(f.initial_message)
+        : `Re: ${f.subject || defaultSubject(f.initial_message)}`;
 
     const messageIds: string[] = [];
     for (const channel of f.channels as Channel[]) {

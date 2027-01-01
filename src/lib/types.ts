@@ -67,6 +67,7 @@ export interface Message {
   error_code: string | null;
   error_message: string | null;
   retry_count: number;
+  next_retry_at: Date | null;
   scheduled_for: Date | null;
   sent_at: Date | null;
   delivered_at: Date | null;
