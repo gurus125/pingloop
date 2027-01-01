@@ -19,11 +19,15 @@ interface IntegrationsResponse {
 }
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
 import { WhatsAppForm, EmailForm } from "./forms";
+import { OutgoingWebhooks, type Endpoint } from "./webhooks";
 
 export const metadata: Metadata = { title: "Channels" };
 
 export default async function IntegrationsPage() {
-  const { integrations: rows, webhooks } = await api<IntegrationsResponse>("/api/integrations");
+  const [{ integrations: rows, webhooks }, { items: endpoints }] = await Promise.all([
+    api<IntegrationsResponse>("/api/integrations"),
+    api<{ items: Endpoint[] }>("/api/webhook-endpoints"),
+  ]);
   const wa = rows.find((r) => r.type === "whatsapp");
   const em = rows.find((r) => r.type === "email");
   const common = (r: typeof wa) =>
@@ -58,6 +62,7 @@ export default async function IntegrationsPage() {
             resendSet: webhooks.resendConfigured,
           }}
         />
+        <OutgoingWebhooks items={endpoints.map((e) => ({ ...e, last_delivery_at: e.last_delivery_at ? new Date(e.last_delivery_at).toISOString() : null }))} />
       </div>
     </PageContainer>
   );

@@ -262,6 +262,55 @@ test.describe("product features", () => {
   });
 });
 
+test.describe("escalation & outgoing webhooks", () => {
+  test("a Both loop can start on WhatsApp only and add email later", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/new");
+    await page.waitForLoadState("networkidle");
+    await page.fill("[data-testid=contact-name]", "Esc User");
+    await page.fill("[data-testid=phone]", "+91 90000 55555");
+    await page.fill("[data-testid=email]", "esc@example.com");
+    await page.click("[data-testid=channel-both]");
+    await page.getByTestId("escalate").click();
+    await page.fill("[data-testid=initial-message]", "Escalation check");
+    await page.locator("[data-testid=submit]:visible, [data-testid=submit-desktop]:visible").first().click();
+    await page.waitForURL(/\/loops\//);
+    await expect(page.getByTestId("escalation-note")).toContainText("email joins from message #2");
+    await expect(async () => {
+      await page.reload();
+      await expect(page.locator("[data-testid=bubble-outbound]")).toHaveCount(1, { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+  });
+
+  test("webhook endpoints: add, see the secret once, send a test ping", async ({ page }) => {
+    const http = await import("node:http");
+    const hits: string[] = [];
+    const server = http.createServer((req, res) => {
+      let b = "";
+      req.on("data", (c) => (b += c));
+      req.on("end", () => {
+        hits.push(b);
+        res.writeHead(204).end();
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      await signUp(page);
+      await page.goto("/settings/integrations");
+      const card = page.getByTestId("webhooks-card");
+      await card.getByLabel("Webhook URL").fill(`http://127.0.0.1:${port}/hook`);
+      await card.getByRole("button", { name: "Add" }).click();
+      await expect(page.getByTestId("webhook-secret")).toContainText("plwh_");
+      await card.getByRole("button", { name: "Test" }).click();
+      await expect(page.getByText(/Ping delivered/)).toBeVisible();
+      expect(hits.some((h) => JSON.parse(h).type === "ping")).toBe(true);
+    } finally {
+      server.close();
+    }
+  });
+});
+
 test("Mailpit is reachable for e2e", async () => {
   expect((await fetch(`${MAILPIT}/api/v1/info`)).ok).toBe(true);
 });

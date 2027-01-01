@@ -50,8 +50,13 @@ export const createFollowupSchema = z
     priority: prioritySchema.default("normal"),
     maxAttempts: z.number().int().min(1).max(50).default(3),
     stopOnReply: z.boolean().default(true),
+    escalateAfter: z.number().int().min(1).max(49).optional().nullable(),
   })
   .superRefine((v, ctx) => {
+    if (v.escalateAfter && v.channels.length < 2)
+      ctx.addIssue({ code: "custom", path: ["escalateAfter"], message: "Escalation needs two channels" });
+    if (v.escalateAfter && v.escalateAfter >= v.maxAttempts)
+      ctx.addIssue({ code: "custom", path: ["escalateAfter"], message: "The second channel would never be used with this many messages" });
     if (v.channels.includes("whatsapp") && !v.phone)
       ctx.addIssue({ code: "custom", path: ["phone"], message: "WhatsApp needs a phone number" });
     if (v.channels.includes("email") && !v.email)

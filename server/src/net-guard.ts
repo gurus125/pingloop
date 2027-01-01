@@ -22,6 +22,7 @@ export function isPrivateAddress(ip: string): boolean {
 }
 
 const PROD_SMTP_PORTS = new Set([25, 465, 587, 2525]);
+const PROD_HTTP_PORTS = new Set([443, 8443]);
 
 export class UnsafeHostError extends Error {}
 
@@ -30,10 +31,11 @@ export class UnsafeHostError extends Error {}
  * ALLOW_PRIVATE_HOSTS=true) private addresses and unusual ports are refused. Returns the
  * resolved IP to connect to, so a later DNS change can't redirect the connection (rebinding).
  */
-export async function vetOutboundHost(host: string, port: number): Promise<{ address: string; pinned: boolean }> {
+export async function vetOutboundHost(host: string, port: number, kind: "smtp" | "https" = "smtp"): Promise<{ address: string; pinned: boolean }> {
   const allowPrivate = !env.isProd || process.env.ALLOW_PRIVATE_HOSTS === "true";
   if (!host || host.length > 253 || /[\s/@]/.test(host)) throw new UnsafeHostError("Invalid host name");
-  if (!allowPrivate && !PROD_SMTP_PORTS.has(port)) throw new UnsafeHostError(`Port ${port} is not allowed; use 25, 465, 587 or 2525`);
+  const ports = kind === "smtp" ? PROD_SMTP_PORTS : PROD_HTTP_PORTS;
+  if (!allowPrivate && !ports.has(port)) throw new UnsafeHostError(`Port ${port} is not allowed; use ${[...ports].join(", ")}`);
   if (allowPrivate) return { address: host, pinned: false };
   let addresses: { address: string }[];
   try {

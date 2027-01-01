@@ -25,6 +25,7 @@ import { sendWhatsApp, insideServiceWindow } from "../channels/whatsapp";
 import { sendEmail, messageIdHeader } from "../channels/email";
 import { SendError, type SendResult } from "../channels/types";
 import { renderVariables } from "../../../shared/template";
+import { fanOutEvents, deliverDueWebhooks } from "./outbound-webhooks";
 import { hasWindow, isAllowed, nextAllowed, type SendWindow } from "../../../shared/send-window";
 import { findSuppression, suppressionMessage, suppress, stopLoopsForAddress, unsubscribeUrl, oneClickUnsubscribeUrl } from "./suppression";
 
@@ -124,8 +125,11 @@ export async function processFollowup(followupId: string, now: Date = new Date()
     const baseSubject = renderVariables(f.subject || defaultSubject(f.initial_message), vars);
     const subject = decision.attemptNo === 1 ? baseSubject : `Re: ${baseSubject}`;
 
+    // Escalation: with two channels, the first `escalate_after` attempts use only the primary.
+    const esc = (f as Followup & { escalate_after?: number | null }).escalate_after;
+    const attemptChannels = (f.channels as Channel[]).length > 1 && esc && decision.attemptNo <= esc ? [(f.channels as Channel[])[0]] : (f.channels as Channel[]);
     const messageIds: string[] = [];
-    for (const channel of f.channels as Channel[]) {
+    for (const channel of attemptChannels) {
       const to = channel === "whatsapp" ? contact?.phone : contact?.email;
       const rows = await tx<Message[]>`
         insert into messages (user_id, followup_id, contact_id, direction, channel, kind, attempt_no,
@@ -355,6 +359,10 @@ export async function sweep(opts: { inline: boolean; limit?: number } = { inline
        and updated_at < now() - interval '20 seconds'
      order by created_at
      limit ${limit}`;
+
+  // Outgoing webhooks (transactional outbox → signed deliveries). Never blocks loop processing.
+  await fanOutEvents().catch(() => 0);
+  await deliverDueWebhooks().catch(() => undefined);
 
   if (opts.inline) {
     let processed = 0;

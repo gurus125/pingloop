@@ -150,6 +150,11 @@ export default async function LoopPage({ params }: PageProps<"/loops/[id]">) {
               <dd className="mt-0.5 font-medium">{f.deadline ? smartDate(f.deadline, tz) : "None"}</dd>
             </div>
           </dl>
+          {f.escalate_after && f.channels.length > 1 && (
+            <p className="mt-3 text-xs text-muted-foreground" data-testid="escalation-note">
+              Starts on {f.channels[0] === "whatsapp" ? "WhatsApp" : "email"} only · {f.channels[1] === "email" ? "email" : "WhatsApp"} joins from message #{f.escalate_after + 1}
+            </p>
+          )}
           {f.status_reason && !["active", "paused"].includes(f.status) && (
             <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground" data-testid="status-reason">
               {REASONS[f.status_reason] ?? f.status_reason}

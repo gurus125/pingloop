@@ -19,6 +19,7 @@ import webhookRoutes from "./routes/webhooks";
 import cronRoutes from "./routes/cron";
 import publicRoutes from "./routes/public";
 import suppressionRoutes from "./routes/suppressions";
+import webhookEndpointRoutes from "./routes/webhook-endpoints";
 import { registerMetrics } from "./metrics";
 import { alertError } from "./alerts";
 import { openApiDocument } from "./openapi";
@@ -195,6 +196,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(contactRoutes, { prefix: "/api/contacts" });
     await protectedApp.register(integrationRoutes, { prefix: "/api/integrations" });
     await protectedApp.register(suppressionRoutes, { prefix: "/api/suppressions" });
+    await protectedApp.register(webhookEndpointRoutes, { prefix: "/api/webhook-endpoints" });
     await protectedApp.register(miscRoutes, { prefix: "/api" });
   });
   // Public health checks (outside the protected scope).

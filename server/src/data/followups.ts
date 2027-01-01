@@ -82,10 +82,10 @@ export async function createFollowup(userId: string, input: CreateFollowupInput)
     const [f] = await tx<Followup[]>`
       insert into followups (user_id, contact_id, channels, subject, initial_message, followup_message,
                              interval_minutes, deadline, priority, max_attempts, stop_on_reply, status,
-                             start_at, next_run_at)
+                             start_at, next_run_at, escalate_after)
       values (${userId}, ${contact.id}, ${input.channels}, ${input.subject || null}, ${input.initialMessage},
               ${input.followupMessage || null}, ${input.intervalMinutes}, ${input.deadline ?? null}, ${input.priority},
-              ${input.maxAttempts}, ${input.stopOnReply}, 'active', ${startAt}, ${startAt})
+              ${input.maxAttempts}, ${input.stopOnReply}, 'active', ${startAt}, ${startAt}, ${input.channels.length > 1 ? (input.escalateAfter ?? null) : null})
       returning *`;
     return f;
   });

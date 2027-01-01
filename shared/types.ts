@@ -37,6 +37,7 @@ export interface Followup {
   replied_at: Date | null;
   completed_at: Date | null;
   lease_until: Date | null;
+  escalate_after?: number | null;
   created_at: Date;
   updated_at: Date;
 }

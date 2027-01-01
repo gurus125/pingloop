@@ -13,7 +13,7 @@ import { projectSchedule, humanInterval } from "@shared/schedule";
 import { VARIABLES, renderVariables, hasUnknownVariables } from "@shared/template";
 import { BookmarkPlus, Braces } from "lucide-react";
 import { smartDate } from "@/lib/format";
-import { ContactAvatar } from "@/components/app/badges";
+import { ContactAvatar, ChannelIcon } from "@/components/app/badges";
 import type { Channel, Priority } from "@shared/types";
 
 interface ContactOption {
@@ -113,6 +113,8 @@ export function Composer({
   emailSignature?: string | null;
 }) {
   const [showEmailPreview, setShowEmailPreview] = useState(false);
+  const [escalate, setEscalate] = useState(false);
+  const [escalateFrom, setEscalateFrom] = useState(2); // message number where email joins
   const router = useRouter();
   const initial = contacts.find((c) => c.id === initialContactId);
   const [contactId, setContactId] = useState<string | null>(initial?.id ?? null);
@@ -247,6 +249,7 @@ export function Composer({
           priority,
           maxAttempts,
           stopOnReply,
+          escalateAfter: channels.length === 2 && escalate ? Math.min(escalateFrom - 1, maxAttempts - 1) : null,
         }),
       });
       const json = await res.json();
@@ -396,6 +399,25 @@ export function Composer({
                   </button>
                 ))}
               </div>
+              {channelMode === "both" && maxAttempts > 1 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm">
+                  <Switch checked={escalate} onCheckedChange={setEscalate} aria-label="Start with WhatsApp only" data-testid="escalate" />
+                  <span>Start with WhatsApp only, add email from message</span>
+                  <select
+                    aria-label="Message number where email joins"
+                    disabled={!escalate}
+                    value={Math.min(escalateFrom, maxAttempts)}
+                    onChange={(e) => setEscalateFrom(Number(e.target.value))}
+                    className="h-8 rounded-lg border bg-background px-2 text-sm disabled:opacity-50"
+                  >
+                    {Array.from({ length: maxAttempts - 1 }, (_, i) => i + 2).map((n) => (
+                      <option key={n} value={n}>
+                        #{n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {anyMock && (
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <FlaskConical className="size-3.5 text-warning" />
@@ -663,7 +685,14 @@ export function Composer({
                 {timeline.map((t, i) => (
                   <li key={i} className="relative">
                     <span className={cn("absolute top-1.5 -left-[21px] size-2.5 rounded-full ring-4 ring-card", i === 0 ? "bg-primary" : "bg-primary/40")} />
-                    <div className="text-sm font-medium">{i === 0 ? (scheduleLater ? smartDate(t) : "Right now") : smartDate(t)}</div>
+                    <div className="flex items-center gap-1.5 text-sm font-medium">
+                      {i === 0 ? (scheduleLater ? smartDate(t) : "Right now") : smartDate(t)}
+                      <span className="inline-flex gap-0.5">
+                        {(channelMode === "both" && escalate && i + 1 < escalateFrom ? ["whatsapp" as const] : channels).map((c) => (
+                          <ChannelIcon key={c} channel={c} className="size-3" />
+                        ))}
+                      </span>
+                    </div>
                     <div className="truncate text-xs text-muted-foreground">
                       {i === 0 ? message || "First message" : (sameFollowup ? message : followup || message) || "Follow-up"}
                     </div>

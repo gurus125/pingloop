@@ -28,11 +28,11 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] SEC-05 P0: SSRF guard: user-supplied SMTP hosts may not resolve to private, loopback or link-local addresses in production.
 - [x] SEC-06 P1: Encryption-key rotation: key ID in the ciphertext (`v2`), plus `ENCRYPTION_KEY_PREVIOUS` for decrypt and a re-encrypt command.
 - [x] SEC-07 P1: Active sessions: list devices and revoke one or all others (API + UI).
-- [ ] SEC-08 P2: Re-authentication (password prompt) before changing channel credentials.
+- [x] SEC-08 P2: Re-authentication (password prompt) before changing channel credentials.
 - [x] SEC-09 P0: Tight per-route body limits; reject oversized payloads early.
 - [x] SEC-10 P1: Security audit log (login, failed login, password change/reset, session revoke, integration change).
 - [x] SEC-11 P0: `npm audit`: fix or document every high/critical advisory.
-- [ ] SEC-12 P2: Optional breached-password check (HIBP k-anonymity), off by default.
+- [x] SEC-12 P2: Optional breached-password check (HIBP k-anonymity), off by default.
 - [x] SEC-13 P0: Redact secrets from logs (authorization, cookie, tokens, passwords, SMTP credentials).
 - [x] SEC-14 P1: Review constant-time comparisons and input length limits for every token and secret.
 - [x] SEC-15 P0: Per-user rate limits on creating loops and on test sends (spam prevention).
@@ -52,7 +52,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] ENG-07 P1: Failed-job visibility: surface permanently failed jobs and their reasons.
 - [x] ENG-08 P0: Worker heartbeat in the DB; readiness reports a stale or missing worker.
 - [x] ENG-09 P1: Message variables: `{{name}}`, `{{first_name}}` rendered per contact (with a preview).
-- [ ] ENG-10 P2: Channel escalation (e.g. WhatsApp first, email after N attempts).
+- [x] ENG-10 P2: Channel escalation (e.g. WhatsApp first, email after N attempts).
 - [x] ENG-11 P1: Time-zone-correct deadline and start pickers, with the zone shown explicitly.
 - [x] ENG-12 P1: Per-provider throughput limiter (BullMQ limiter) to respect WhatsApp tiers and SMTP limits.
 - [x] ENG-13 P1: Jitter on retries and sweeps to avoid a thundering herd.
@@ -77,7 +77,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] API-05 P1: CSV export of message history.
 - [ ] API-06 P2: Personal API tokens (scoped) for automations.
 - [x] API-07 P0: Validate IANA time zones server-side.
-- [ ] API-08 P2: Outgoing webhooks to the user's systems (loop completed, reply received).
+- [x] API-08 P2: Outgoing webhooks to the user's systems (loop completed, reply received).
 - [x] API-09 P1: Consistent 404 for malformed IDs (no 500s); fuzz the endpoints.
 - [x] API-10 P1: Graceful handling of `BACKEND_URL` downtime in the web app (friendly error page, not a crash).
 
