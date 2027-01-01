@@ -5,7 +5,8 @@ import { env } from "../env";
 import { sql } from "../db";
 import { safeEqual } from "../crypto";
 import { parseWhatsAppWebhook, verifyMetaSignature } from "../channels/whatsapp";
-import { findWhatsAppIntegrationsByPhoneNumberId, getSecrets, type WhatsAppSecrets } from "../channels/integrations";
+import { findWhatsAppIntegrationsByPhoneNumberId, getSecrets, markIntegrationStatus, resolveChannel, type WhatsAppSecrets } from "../channels/integrations";
+import { markWhatsAppRead } from "../channels/whatsapp";
 import { normalizeInboundEmail } from "../channels/inbound-email";
 import { verifySvixSignature } from "../channels/email";
 import { applyStatusUpdate, recordInbound } from "../engine/inbound";
@@ -93,6 +94,12 @@ export default async function webhookRoutes(app: FastifyInstance) {
         });
         results.push(`status:${s.status}:${r}`);
       }
+      for (const e of parsed.errors) {
+        for (const integ of await findWhatsAppIntegrationsByPhoneNumberId(e.phoneNumberId)) {
+          await markIntegrationStatus(integ.id, false, `WhatsApp reported error ${e.code}: ${e.title}`);
+        }
+        results.push(`account_error:${e.code}`);
+      }
       for (const m of parsed.messages) {
         const r = await recordInbound({
           channel: "whatsapp",
@@ -106,6 +113,16 @@ export default async function webhookRoutes(app: FastifyInstance) {
           senderName: m.profileName,
         });
         results.push(`message:${r.matched ? "matched" : "unmatched"}${r.completedFollowup ? ":completed" : ""}`);
+        // Blue ticks for the contact (best effort, doesn't affect processing).
+        if (r.matched && !r.duplicate && process.env.WHATSAPP_MARK_READ !== "false") {
+          for (const uid of owners.get(m.phoneNumberId) ?? []) {
+            const ch = await resolveChannel(uid, "whatsapp").catch(() => null);
+            if (ch?.mode === "live" && ch.type === "whatsapp" && ch.creds.phoneNumberId === m.phoneNumberId) {
+              await markWhatsAppRead(ch.creds, m.providerMessageId).catch(() => false);
+              break;
+            }
+          }
+        }
       }
       await sql`update webhook_events set processed = true, error = ${results.join(", ") || null} where id = ${log.id}`;
     } catch (e) {

@@ -133,6 +133,7 @@ export async function resolveChannel(userId: string, type: Channel): Promise<Res
       creds: {
         phoneNumberId: cfg.phoneNumberId,
         accessToken: secrets.accessToken,
+        businessAccountId: cfg.businessAccountId,
         useTemplate: cfg.useTemplate,
         templateName: cfg.templateName,
         templateLanguage: cfg.templateLanguage,

@@ -14,7 +14,7 @@ import { sql } from "../db";
 import { HttpError } from "../data/followups";
 import { emailIntegrationSchema, whatsappIntegrationSchema } from "../validation";
 import { getIntegration, getIntegrations, markIntegrationStatus, resolveChannel, saveIntegration } from "../channels/integrations";
-import { sendWhatsApp, verifyWhatsAppCredentials } from "../channels/whatsapp";
+import { sendWhatsApp, verifyWhatsAppCredentials, listWhatsAppTemplates } from "../channels/whatsapp";
 import { sendEmail, verifyEmailConfig } from "../channels/email";
 import { SendError } from "../channels/types";
 import { normalizePhone } from "../phone";
@@ -89,6 +89,18 @@ export default async function integrationRoutes(app: FastifyInstance) {
     );
     await audit(uid, "integration_saved", req, { type, mode: v.mode, secretChanged: !!(v.smtpPassword || v.resendApiKey) });
     return { ok: true, hasSecret: row.has_secret };
+  });
+
+  /** Approved message templates from the WhatsApp Business Account (for the template picker). */
+  app.get("/whatsapp/templates", { config: { rateLimit: { max: 20, timeWindow: "1 minute", keyGenerator: rateKey } } }, async (req) => {
+    const resolved = await resolveChannel(userId(req), "whatsapp");
+    if (resolved.mode !== "live" || resolved.type !== "whatsapp") throw new HttpError(409, "Switch WhatsApp to Live and save your credentials first");
+    try {
+      const all = await listWhatsAppTemplates(resolved.creds);
+      return { items: all.filter((t) => t.status === "APPROVED"), total: all.length };
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    }
   });
 
   /** Verify stored credentials and optionally send a real test message. */

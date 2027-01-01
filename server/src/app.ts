@@ -19,6 +19,7 @@ import webhookRoutes from "./routes/webhooks";
 import cronRoutes from "./routes/cron";
 import publicRoutes from "./routes/public";
 import suppressionRoutes from "./routes/suppressions";
+import { registerMetrics } from "./metrics";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -151,7 +152,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     timeWindow: "1 minute",
     ...(redisAvailable() ? { redis: createRedis(false) } : {}),
     skipOnError: true,
-    allowList: (req) => req.url.startsWith("/api/webhooks/") || /^\/(api\/)?(health|healthz|readyz)(\?|$)/.test(req.url),
+    allowList: (req) => req.url.startsWith("/api/webhooks/") || /^\/(api\/)?(health|healthz|readyz|metrics)(\?|$)/.test(req.url),
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -174,6 +175,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   });
   app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: "Not found", requestId: req.id }));
 
+  registerMetrics(app);
   await app.register(authRoutes, { prefix: "/api/auth" });
   await app.register(webhookRoutes, { prefix: "/api/webhooks" });
   await app.register(cronRoutes, { prefix: "/api/cron" });

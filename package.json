@@ -18,7 +18,8 @@
     "dev:api": "tsx watch server/src/index.ts",
     "start:api": "tsx server/src/index.ts",
     "dev:web": "next dev -p 3000",
-    "dev:worker": "tsx watch server/src/worker.ts"
+    "dev:worker": "tsx watch server/src/worker.ts",
+    "admin": "tsx server/src/admin.ts"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

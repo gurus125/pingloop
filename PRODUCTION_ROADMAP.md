@@ -26,7 +26,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] SEC-03 P0: Fail fast at boot when production config is unsafe (no `ENCRYPTION_KEY`, http `APP_URL`, short `CRON_SECRET`, missing `SMTP_URL`).
 - [x] SEC-04 P0: Webhook replay protection: de-duplicate identical webhook deliveries (hash of body + signature).
 - [x] SEC-05 P0: SSRF guard: user-supplied SMTP hosts may not resolve to private, loopback or link-local addresses in production.
-- [ ] SEC-06 P1: Encryption-key rotation: key ID in the ciphertext (`v2`), plus `ENCRYPTION_KEY_PREVIOUS` for decrypt and a re-encrypt command.
+- [x] SEC-06 P1: Encryption-key rotation: key ID in the ciphertext (`v2`), plus `ENCRYPTION_KEY_PREVIOUS` for decrypt and a re-encrypt command.
 - [x] SEC-07 P1: Active sessions: list devices and revoke one or all others (API + UI).
 - [ ] SEC-08 P2: Re-authentication (password prompt) before changing channel credentials.
 - [x] SEC-09 P0: Tight per-route body limits; reject oversized payloads early.
@@ -92,13 +92,13 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] AUTH-08 P2: Magic-link sign-in.
 
 ## 6. WhatsApp (WA)
-- [ ] WA-01 P0: Fetch approved templates from the WABA API and pick from a list in Settings.
+- [x] WA-01 P0: Fetch approved templates from the WABA API and pick from a list in Settings.
 - [ ] WA-02 P1: Templates with several variables (contact name + message).
-- [~] WA-03 P1: Track the 24-hour customer-service window per contact; auto-use the template outside it.
-- [ ] WA-04 P1: Handle account-level webhook errors and surface them on the Channels page.
+- [x] WA-03 P1: Track the 24-hour customer-service window per contact; auto-use the template outside it.
+- [x] WA-04 P1: Handle account-level webhook errors and surface them on the Channels page.
 - [ ] WA-05 P2: Media attachments (image/PDF).
-- [ ] WA-06 P1: Mark inbound messages as read through the API.
-- [ ] WA-07 P1: Show phone-number quality rating and messaging tier.
+- [x] WA-06 P1: Mark inbound messages as read through the API.
+- [~] WA-07 P1: Show phone-number quality rating and messaging tier.
 - [ ] WA-08 P1: Step-by-step Meta setup guide in the app (test number → production number).
 - [ ] WA-09 P2: Quick-reply buttons ("Done ✅" / "Later") that complete or snooze the loop.
 
@@ -146,20 +146,20 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 ## 11. Operations and observability (OPS)
 - [x] OPS-01 P0: Structured JSON logs (pino) with request IDs and redaction, for the API and the worker.
 - [x] OPS-02 P0: `/healthz` (liveness) and `/readyz` (readiness: DB, Redis, migrations, worker heartbeat).
-- [ ] OPS-03 P1: Prometheus `/metrics` (sends by channel/status, failures, queue depth, due backlog, HTTP latency), protected by a token.
+- [x] OPS-03 P1: Prometheus `/metrics` (sends by channel/status, failures, queue depth, due backlog, HTTP latency), protected by a token.
 - [ ] OPS-04 P1: Optional error tracking hook (`SENTRY_DSN`).
 - [ ] OPS-05 P1: Alerting guide (worker down, backlog growing, failure spike).
 - [ ] OPS-06 P0: CI (GitHub Actions): typecheck, lint, unit+integration with Postgres/Redis/Mailpit services, web build, e2e.
 - [ ] OPS-07 P1: Slim production images (compiled server bundle, production dependencies only).
 - [ ] OPS-08 P1: Versioning + CHANGELOG; version shown in the health check and Settings.
-- [ ] OPS-09 P1: Admin CLI (create user, reset password, inspect/retry a loop, purge).
+- [x] OPS-09 P1: Admin CLI (create user, reset password, inspect/retry a loop, purge).
 - [ ] OPS-10 P1: Staging vs production configuration guide.
 
 ## 12. Testing (TEST)
-- [ ] TEST-01 P0: Isolate integration tests from a running dev worker (dedicated test database).
+- [x] TEST-01 P0: Isolate integration tests from a running dev worker (dedicated test database).
 - [ ] TEST-02 P1: Coverage report with thresholds in CI.
-- [ ] TEST-03 P1: Chaos tests: kill the worker mid-send, flush Redis → no duplicates, no lost loops.
-- [ ] TEST-04 P1: Webhook contract fixtures taken from Meta/Resend documentation.
+- [x] TEST-03 P1: Chaos tests: kill the worker mid-send, flush Redis → no duplicates, no lost loops.
+- [x] TEST-04 P1: Webhook contract fixtures taken from Meta/Resend documentation.
 - [~] TEST-05 P1: Tests for every new P0/P1 feature (opt-out, caps, quiet hours, variables, sessions, export).
 
 ## 13. Android (AND)

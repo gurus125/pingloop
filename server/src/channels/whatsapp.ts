@@ -8,6 +8,7 @@ import { SendError, type SendResult } from "./types";
 export interface WhatsAppCredentials {
   phoneNumberId: string;
   accessToken: string;
+  businessAccountId?: string;
   useTemplate?: boolean;
   templateName?: string;
   templateLanguage?: string;
@@ -114,13 +115,64 @@ export async function sendWhatsApp(
   return { providerMessageId: id, provider: "whatsapp_cloud", status: "sent" };
 }
 
+export interface WaTemplate {
+  name: string;
+  language: string;
+  status: string;
+  category: string;
+  bodyText: string;
+  bodyParams: number;
+}
+
+/** List message templates of the WhatsApp Business Account (needs the WABA ID). */
+export async function listWhatsAppTemplates(
+  creds: Pick<WhatsAppCredentials, "accessToken" | "businessAccountId">,
+  fetchImpl: typeof fetch = fetch,
+): Promise<WaTemplate[]> {
+  if (!creds.businessAccountId) throw new SendError("Add your WhatsApp Business Account ID to load templates", false, "config");
+  const out: WaTemplate[] = [];
+  let url: string | null =
+    `${env.waGraphBase}/${env.waApiVersion}/${encodeURIComponent(creds.businessAccountId)}/message_templates?fields=name,language,status,category,components&limit=100`;
+  for (let page = 0; url && page < 10; page++) {
+    const res: Response = await fetchImpl(url, { headers: { Authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(15_000) });
+    const json = (await res.json().catch(() => ({}))) as {
+      data?: Array<{ name: string; language: string; status: string; category: string; components?: Array<{ type: string; text?: string }> }>;
+      paging?: { next?: string };
+      error?: { message?: string; code?: number };
+    };
+    if (!res.ok) throw new SendError([json.error?.message ?? `HTTP ${res.status}`, json.error?.code ? HINTS[json.error.code] : undefined].filter(Boolean).join(" — "), false, String(json.error?.code ?? res.status));
+    for (const t of json.data ?? []) {
+      const body = t.components?.find((c) => c.type === "BODY")?.text ?? "";
+      out.push({ name: t.name, language: t.language, status: t.status, category: t.category, bodyText: body, bodyParams: (body.match(/\{\{\d+\}\}/g) ?? []).length });
+    }
+    url = json.paging?.next ?? null;
+  }
+  return out;
+}
+
+/** Mark an inbound message as read (blue ticks for the contact). Best effort. */
+export async function markWhatsAppRead(creds: Pick<WhatsAppCredentials, "phoneNumberId" | "accessToken">, messageId: string, fetchImpl: typeof fetch = fetch) {
+  const res = await fetchImpl(`${env.waGraphBase}/${env.waApiVersion}/${encodeURIComponent(creds.phoneNumberId)}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${creds.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", status: "read", message_id: messageId }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  return res.ok;
+}
+
+/** WhatsApp's customer-service window: free-form text is allowed for 24h after the contact's last message. */
+export function insideServiceWindow(lastInbound: Date | null | undefined, now = new Date()): boolean {
+  return !!lastInbound && now.getTime() - lastInbound.getTime() < 24 * 3600_000;
+}
+
 /** Lightweight credential check: reads the phone number object. */
 export async function verifyWhatsAppCredentials(
   creds: Pick<WhatsAppCredentials, "phoneNumberId" | "accessToken">,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ ok: true; displayPhone?: string; verifiedName?: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; displayPhone?: string; verifiedName?: string; qualityRating?: string; messagingLimit?: string } | { ok: false; error: string }> {
   try {
-    const url = `${env.waGraphBase}/${env.waApiVersion}/${encodeURIComponent(creds.phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating`;
+    const url = `${env.waGraphBase}/${env.waApiVersion}/${encodeURIComponent(creds.phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier`;
     const res = await fetchImpl(url, {
       headers: { Authorization: `Bearer ${creds.accessToken}` },
       signal: AbortSignal.timeout(15_000),
@@ -130,7 +182,13 @@ export async function verifyWhatsAppCredentials(
       const err = (json.error ?? {}) as { message?: string; code?: number };
       return { ok: false, error: [err.message ?? `HTTP ${res.status}`, err.code ? HINTS[err.code] : undefined].filter(Boolean).join(" — ") };
     }
-    return { ok: true, displayPhone: json.display_phone_number as string, verifiedName: json.verified_name as string };
+    return {
+      ok: true,
+      displayPhone: json.display_phone_number as string,
+      verifiedName: json.verified_name as string,
+      qualityRating: json.quality_rating as string | undefined,
+      messagingLimit: json.messaging_limit_tier as string | undefined,
+    };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -165,11 +223,18 @@ export interface WaInboundMessage {
   profileName?: string;
 }
 
-export function parseWhatsAppWebhook(body: unknown): { statuses: WaStatusEvent[]; messages: WaInboundMessage[] } {
+export interface WaAccountError {
+  phoneNumberId: string;
+  code: number;
+  title: string;
+}
+
+export function parseWhatsAppWebhook(body: unknown): { statuses: WaStatusEvent[]; messages: WaInboundMessage[]; errors: WaAccountError[] } {
   const statuses: WaStatusEvent[] = [];
   const messages: WaInboundMessage[] = [];
+  const errors: WaAccountError[] = [];
   const b = body as { object?: string; entry?: Array<{ changes?: Array<{ field?: string; value?: Record<string, unknown> }> }> };
-  if (!b || b.object !== "whatsapp_business_account" || !Array.isArray(b.entry)) return { statuses, messages };
+  if (!b || b.object !== "whatsapp_business_account" || !Array.isArray(b.entry)) return { statuses, messages, errors };
 
   for (const entry of b.entry) {
     for (const change of entry.changes ?? []) {
@@ -179,8 +244,11 @@ export function parseWhatsAppWebhook(body: unknown): { statuses: WaStatusEvent[]
         contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
         statuses?: Array<Record<string, unknown>>;
         messages?: Array<Record<string, unknown>>;
+        errors?: Array<{ code?: number; title?: string; message?: string; error_data?: { details?: string } }>;
       };
       const phoneNumberId = v.metadata?.phone_number_id ?? "";
+      // Account/app-level problems (e.g. payment issues, throughput) arrive as value.errors.
+      for (const e of v.errors ?? []) errors.push({ phoneNumberId, code: e.code ?? 0, title: [e.title ?? e.message, e.error_data?.details].filter(Boolean).join(" — ") });
       for (const s of v.statuses ?? []) {
         statuses.push({
           phoneNumberId,
@@ -216,5 +284,5 @@ export function parseWhatsAppWebhook(body: unknown): { statuses: WaStatusEvent[]
       }
     }
   }
-  return { statuses, messages };
+  return { statuses, messages, errors };
 }

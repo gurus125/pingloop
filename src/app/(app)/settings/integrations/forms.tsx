@@ -92,6 +92,51 @@ function CopyField({ label, value, ok, okText, missingText }: { label: string; v
   );
 }
 
+interface WaTemplateOption {
+  name: string;
+  language: string;
+  category: string;
+  bodyText: string;
+  bodyParams: number;
+}
+
+function TemplatePicker({ enabled, onPick }: { enabled: boolean; onPick: (t: WaTemplateOption) => void }) {
+  const [items, setItems] = useState<WaTemplateOption[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    setBusy(true);
+    const res = await fetch("/api/integrations/whatsapp/templates");
+    const json = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return toast.error(json.error ?? "Could not load templates");
+    setItems(json.items);
+    if (!json.items.length) toast.info("No approved templates found in this WhatsApp Business Account yet.");
+  }
+  if (!enabled) return <p className="text-[11px] text-muted-foreground">Save live credentials with your Business Account ID to pick from your approved templates.</p>;
+  return items ? (
+    <select
+      aria-label="Approved templates"
+      className="h-9 w-full rounded-lg border bg-background px-2 text-sm"
+      defaultValue=""
+      onChange={(e) => {
+        const t = items.find((x) => `${x.name}|${x.language}` === e.target.value);
+        if (t) onPick(t);
+      }}
+    >
+      <option value="">Choose an approved template…</option>
+      {items.map((t) => (
+        <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>
+          {t.name} ({t.language}) — {t.bodyText.slice(0, 60)}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <Button type="button" variant="outline" className="h-8" onClick={load} disabled={busy}>
+      {busy && <Loader2 className="animate-spin" />} Load approved templates
+    </Button>
+  );
+}
+
 function TestBox({ type, disabled }: { type: "whatsapp" | "email"; disabled?: boolean }) {
   const router = useRouter();
   const [to, setTo] = useState("");
@@ -232,25 +277,33 @@ export function WhatsAppForm({
               </div>
             </div>
             <div className="space-y-3 rounded-xl bg-muted/40 p-3">
-              <label className="flex items-center justify-between gap-4">
-                <span>
-                  <span className="block text-sm font-medium">Send as approved template</span>
-                  <span className="block text-xs text-muted-foreground">
-                    Required to message people who haven&apos;t written to you in the last 24 hours. Your message fills the template&apos;s {"{{1}}"} variable.
-                  </span>
+              <div>
+                <span className="block text-sm font-medium">Approved template</span>
+                <span className="block text-xs text-muted-foreground">
+                  WhatsApp only allows free-form text within 24 hours of the contact&apos;s last message. With a template set, PingLoop switches to it automatically
+                  outside that window — your message fills the template&apos;s {"{{1}}"} variable.
                 </span>
-                <Switch checked={useTemplate} onCheckedChange={setUseTemplate} />
+              </div>
+              <TemplatePicker
+                enabled={initial.mode === "live" && initial.hasSecret && !!businessAccountId}
+                onPick={(t) => {
+                  setTemplateName(t.name);
+                  setTemplateLanguage(t.language);
+                  setTemplateHasBodyParam(t.bodyParams > 0);
+                }}
+              />
+              <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
+                <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="Template name, e.g. follow_up_reminder" aria-label="Template name" />
+                <Input value={templateLanguage} onChange={(e) => setTemplateLanguage(e.target.value)} placeholder="en_US" aria-label="Template language" />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Switch checked={templateHasBodyParam} onCheckedChange={setTemplateHasBodyParam} />
+                Template body has one text variable ({"{{1}}"})
               </label>
-              {useTemplate && (
-                <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
-                  <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="Template name, e.g. follow_up_reminder" aria-label="Template name" />
-                  <Input value={templateLanguage} onChange={(e) => setTemplateLanguage(e.target.value)} placeholder="en_US" aria-label="Template language" />
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
-                    <Switch checked={templateHasBodyParam} onCheckedChange={setTemplateHasBodyParam} />
-                    Template body has one text variable ({"{{1}}"})
-                  </label>
-                </div>
-              )}
+              <label className="flex items-center justify-between gap-4 border-t pt-3">
+                <span className="text-xs text-muted-foreground">Always send as template (even inside the 24-hour window)</span>
+                <Switch checked={useTemplate} onCheckedChange={setUseTemplate} aria-label="Always send as template" />
+              </label>
             </div>
           </>
         )}
