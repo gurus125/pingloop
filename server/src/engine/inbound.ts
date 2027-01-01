@@ -3,6 +3,7 @@ import { sql } from "../db";
 import type { Channel, Message } from "../../../shared/types";
 import { logEvent } from "./core";
 import { isOptOutMessage, suppress, stopLoopsForAddress } from "./suppression";
+import { notifyUser } from "../push";
 
 const RANK: Record<string, number> = { queued: 0, sending: 1, simulated: 1, sent: 2, delivered: 3, read: 4 };
 
@@ -141,6 +142,16 @@ export async function recordInbound(input: InboundInput): Promise<InboundResult>
     returning id`;
   if (!msg) return { matched: true, duplicate: true };
   await logEvent(msg.id, userId!, "received", { from: input.fromAddress, sender_name: input.senderName ?? undefined, mock: input.isMock || undefined });
+
+  // Push notification to the user's phone (real replies only; best effort, never blocks).
+  if (!input.isMock) {
+    const [c] = contactId ? await sql<{ name: string }[]>`select name from contacts where id = ${contactId}` : [];
+    void notifyUser(userId!, {
+      title: `${c?.name ?? input.fromAddress} replied`,
+      body: input.body,
+      data: { url: followupId ? `/loops/${followupId}` : "/history?direction=inbound" },
+    });
+  }
 
   // WhatsApp 24h customer-service window starts at the contact's latest message.
   if (input.channel === "whatsapp" && contactId && !input.isMock) {

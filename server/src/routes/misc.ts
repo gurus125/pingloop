@@ -11,6 +11,7 @@ import { getIntegrations } from "../channels/integrations";
 import { env } from "../env";
 import { pendingMigrations } from "../migrate";
 import { VERSION, COMMIT } from "../version";
+import { registerDevice, pushConfigured } from "../push";
 
 /** Liveness: the process is up and serving. Never touches dependencies. */
 export async function livenessHandler() {
@@ -198,6 +199,18 @@ export default async function miscRoutes(app: FastifyInstance) {
   app.delete("/templates/:id", async (req) => {
     const r = await sql`delete from message_templates where id = ${parseId(req.params)} and user_id = ${userId(req)} returning id`;
     if (!r.length) throw new HttpError(404, "Not found");
+    return { ok: true };
+  });
+
+  // ---- Push notification devices ---------------------------------------------------
+  app.post("/devices", async (req, reply) => {
+    const b = z.object({ token: z.string().min(20).max(4096), platform: z.enum(["android", "ios", "web"]).default("android") }).parse(req.body);
+    await registerDevice(userId(req), b.token, b.platform);
+    return reply.status(201).send({ ok: true, pushConfigured: pushConfigured() });
+  });
+  app.delete("/devices", async (req) => {
+    const b = z.object({ token: z.string().min(20).max(4096) }).parse(req.body);
+    await sql`delete from device_tokens where token = ${b.token} and user_id = ${userId(req)}`;
     return { ok: true };
   });
 

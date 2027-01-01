@@ -28,3 +28,12 @@ This build environment has no Android emulator (no KVM), so this checklist hasn'
 - Privacy policy URL: `https://app.yourdomain.com/privacy`.
 - **Data safety**: collects email, name, contacts' phone numbers and emails, and messages (app functionality); data is encrypted in transit; users can request deletion (in-app, Settings → Delete account).
 - Target API level: 37 (current Capacitor template). Content rating questionnaire: business/productivity.
+
+## Push notifications (reply alerts)
+The server side is done: device registration (`POST /api/devices`), an FCM HTTP v1 sender, and a notification when a contact replies. Tested against fake Google OAuth and FCM servers. To turn it on:
+1. Create a Firebase project, add an Android app with package `app.pingloop.mobile`, and download `google-services.json` into `android/app/`.
+2. Add the plugin: run `npm i @capacitor/push-notifications`, then `npx cap sync android`. The Capacitor Android template applies the Google services Gradle plugin when `google-services.json` is present.
+3. Register the token in the web app (for example in `src/components/native-bridge.tsx`): call `PushNotifications.requestPermissions()`, then `register()`, and on `registration` POST `{ token, platform: "android" }` to `/api/devices`. On `pushNotificationActionPerformed`, navigate to `notification.data.url`.
+4. On the API, set `FCM_SERVICE_ACCOUNT_JSON` (a service account key from Firebase → Project settings → Service accounts, as raw JSON or base64).
+
+Without a `google-services.json` the plugin would crash the app, which is why the shipped APK doesn't include it.

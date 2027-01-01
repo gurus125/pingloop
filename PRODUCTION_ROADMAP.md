@@ -121,7 +121,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] UI-07 P1: Unsaved-changes guard on the composer.
 - [x] UI-08 P1: Desktop keyboard shortcuts (`n` = new, `/` = search, `g h` = home).
 - [x] UI-09 P1: Replies inbox on the dashboard (latest replies across loops).
-- [ ] UI-10 P2: Calendar view of scheduled sends.
+- [x] UI-10 P2: Calendar view of scheduled sends.
 - [x] UI-11 P0: Privacy policy and terms pages (required by Meta app review and Play Store).
 - [x] UI-12 P1: PWA offline page + service worker for installability.
 - [x] UI-13 P1: Absolute timestamps on hover/long-press; show the time zone.
@@ -164,7 +164,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 
 ## 13. Android (AND)
 - [!] AND-01 P1: Run on an emulator/device. **Blocked here: no KVM.** Manual test plan written in docs/ANDROID.md.
-- [ ] AND-02 P1: Push notifications on reply (Capacitor Push + FCM). Needs a Firebase project.
+- [~] AND-02 P1: Push notifications on reply (Capacitor Push + FCM). Server side done and tested; app side needs your Firebase project (steps in docs/ANDROID.md).
 - [x] AND-03 P1: Android App Links (open `/loops/:id` from emails and notifications).
 - [x] AND-04 P1: Automate version bumps; signing via CI secrets.
 - [x] AND-05 P1: Play Store listing assets (icon 512, feature graphic, screenshots), Data safety form notes.
