@@ -252,6 +252,16 @@ test.describe("product features", () => {
     await expect(page.getByTestId("initial-message")).toHaveValue("Hi {{first_name}}");
   });
 
+  test("schedule shows every projected send grouped by day", async ({ page }) => {
+    await signUp(page);
+    await createLoop(page, { name: "Sched One", phone: "+91 90000 66666", channel: "whatsapp", message: "Sched message", followup: "Sched follow-up", everyMinutes: 1440 });
+    await page.goto("/schedule");
+    await expect(page.getByTestId("schedule-item").first()).toBeVisible();
+    // 4 messages by default, one already sent → 3 projected follow-ups on 3 different days
+    await expect(page.getByTestId("schedule-item")).toHaveCount(3);
+    await expect(page.getByTestId("schedule-day")).toHaveCount(3);
+  });
+
   test("security page lists this device and offers data export", async ({ page }) => {
     await signUp(page);
     await page.goto("/settings/security");

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, Repeat, Plus, Users, Settings, History, Plug, LogOut } from "lucide-react";
+import { LayoutGrid, Repeat, Plus, Users, Settings, History, Plug, LogOut, CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo, LogoMark } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 const NAV = [
   { href: "/dashboard", label: "Home", icon: LayoutGrid },
   { href: "/loops", label: "Loops", icon: Repeat },
+  { href: "/schedule", label: "Schedule", icon: CalendarDays },
   { href: "/contacts", label: "Contacts", icon: Users },
   { href: "/history", label: "History", icon: History },
   { href: "/settings/integrations", label: "Channels", icon: Plug },

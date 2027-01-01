@@ -25,7 +25,7 @@ test("app screens have no serious accessibility violations", async ({ page }) =>
   await createLoop(page, { name: "Axe Check", phone: "+91 90000 44444", channel: "whatsapp", message: "Accessibility check", everyMinutes: 60 });
   const loopUrl = page.url();
   const all: string[] = [];
-  for (const path of ["/dashboard", "/new", "/loops", loopUrl.replace(/^https?:\/\/[^/]+/, ""), "/contacts", "/history", "/settings", "/settings/integrations", "/settings/security", "/settings/do-not-contact"]) {
+  for (const path of ["/dashboard", "/new", "/loops", loopUrl.replace(/^https?:\/\/[^/]+/, ""), "/contacts", "/history", "/settings", "/settings/integrations", "/settings/security", "/settings/do-not-contact", "/schedule"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     all.push(...(await violations(page, path)));

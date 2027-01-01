@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Plus, Repeat } from "lucide-react";
+import { CalendarDays, Plus, Repeat } from "lucide-react";
 import { api } from "@/lib/api";
 import type { FollowupWithContact } from "@shared/types";
 
@@ -37,9 +37,14 @@ export default async function LoopsPage({ searchParams }: PageProps<"/loops">) {
         title="Loops"
         description="Every follow-up PingLoop is running for you."
         action={
-          <Link href="/new" className="hidden h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-semibold text-primary-foreground md:inline-flex">
-            <Plus className="size-4" /> New
-          </Link>
+          <div className="flex gap-2">
+            <Link href="/schedule" className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium">
+              <CalendarDays className="size-4" /> Schedule
+            </Link>
+            <Link href="/new" className="hidden h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-semibold text-primary-foreground md:inline-flex">
+              <Plus className="size-4" /> New
+            </Link>
+          </div>
         }
       />
       <div className="scrollbar-none -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:px-0" role="tablist">
