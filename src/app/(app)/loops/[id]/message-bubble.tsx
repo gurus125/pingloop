@@ -49,7 +49,7 @@ export function MessageBubble({ message: m, events, tz }: Props) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "max-w-[85%] rounded-2xl px-3 py-2 text-left text-[15px] shadow-sm transition animate-pop",
+          "max-w-[85%] rounded-2xl px-3 py-2 text-left text-[15px] shadow-sm transition",
           out ? "rounded-tr-md bg-bubble-out text-bubble-out-foreground" : "rounded-tl-md bg-bubble-in",
           m.status === "failed" && "ring-1 ring-destructive/40",
           m.isMock && "bg-[repeating-linear-gradient(135deg,transparent,transparent_8px,color-mix(in_oklch,var(--warning)_8%,transparent)_8px,color-mix(in_oklch,var(--warning)_8%,transparent)_16px)]",

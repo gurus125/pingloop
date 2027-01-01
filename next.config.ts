@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/:path*", destination: `${backendUrl}/api/:path*` }];
   },
   poweredByHeader: false,
+  // Inline Tailwind's atomic CSS into the HTML: removes render-blocking stylesheet requests on
+  // first load (mobile-first app). Trade-off: no cross-page stylesheet caching.
+  experimental: { inlineCss: true },
   turbopack: {
     rules: {
       "*.css": {

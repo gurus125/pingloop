@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default function LoginPage() {
-  return (
-    <Suspense>
-      <LoginForm />
-    </Suspense>
-  );
+// Query params are read on the server and passed down, so the form renders in the first
+// HTML chunk (no Suspense boundary → faster Largest Contentful Paint).
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  const sp = await searchParams;
+  return <LoginForm next={typeof sp.next === "string" ? sp.next : null} initialError={typeof sp.error === "string" ? sp.error : null} />;
 }

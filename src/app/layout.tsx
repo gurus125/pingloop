@@ -22,8 +22,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  viewportFit: "cover",
+  viewportFit: "cover", // pinch-zoom stays enabled (accessibility); inputs are 16px so iOS won't auto-zoom
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fbfdfc" },
     { media: "(prefers-color-scheme: dark)", color: "#0f1617" },

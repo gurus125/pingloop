@@ -138,10 +138,10 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] A11Y-05 P2: i18n framework (English, Hindi).
 
 ## 10. Performance (PERF)
-- [ ] PERF-01 P1: Lighthouse mobile audit (target ≥ 90 performance/accessibility/best practices).
+- [x] PERF-01 P1: Lighthouse mobile audit (target ≥ 90 performance/accessibility/best practices).
 - [ ] PERF-02 P1: Bundle analysis; lazy-load dialogs and heavy components.
 - [x] PERF-03 P1: Slow-query logging (> 200 ms) on the API.
-- [ ] PERF-04 P2: Load test: 10,000 loops due at once, no duplicates and bounded latency.
+- [x] PERF-04 P2: Load test: 10,000 loops due at once, no duplicates and bounded latency.
 
 ## 11. Operations and observability (OPS)
 - [x] OPS-01 P0: Structured JSON logs (pino) with request IDs and redaction, for the API and the worker.
