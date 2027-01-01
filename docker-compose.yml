@@ -1,38 +1,59 @@
-# Self-hosting: web + worker + Redis. Database/Auth come from Supabase (cloud or self-hosted).
-#   cp .env.example .env   # fill in Supabase + secrets
+# Self-hosting the whole stack on one machine:
+#   cp .env.example .env     # set ENCRYPTION_KEY, CRON_SECRET, APP_URL, SMTP_URL, WhatsApp values…
 #   docker compose up -d --build
+# Web: http://localhost:3000   API: http://localhost:4000
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pingloop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pingloop}
+      POSTGRES_DB: pingloop
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pingloop"]
+      interval: 3s
+      retries: 30
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes: [redis-data:/data]
     restart: unless-stopped
 
-  web:
-    build:
-      context: .
-      args:
-        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+  api:
+    build: { context: ., target: api }
     env_file: .env
     environment:
+      DATABASE_URL: postgresql://pingloop:${POSTGRES_PASSWORD:-pingloop}@postgres:5432/pingloop
       REDIS_URL: redis://redis:6379
-    ports: ["3000:3000"]
-    depends_on: [redis]
+      API_PORT: "4000"
+    ports: ["4000:4000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
     restart: unless-stopped
 
   worker:
-    build:
-      context: .
-      args:
-        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+    build: { context: ., target: api }
     command: ["npm", "run", "worker"]
     env_file: .env
     environment:
+      DATABASE_URL: postgresql://pingloop:${POSTGRES_PASSWORD:-pingloop}@postgres:5432/pingloop
       REDIS_URL: redis://redis:6379
-    depends_on: [redis]
+    depends_on: [api]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+      args: { BACKEND_URL: "http://api:4000" }
+    ports: ["3000:3000"]
+    depends_on: [api]
     restart: unless-stopped
 
 volumes:
+  pg-data:
   redis-data:

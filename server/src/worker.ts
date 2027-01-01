@@ -17,6 +17,7 @@ import { QUEUE_NAME, createRedis, type JobData, closeQueue } from "./engine/queu
 import { processFollowup, deliverMessage, sweep } from "./engine/core";
 import { closeSql, sql } from "./db";
 import { env } from "./env";
+import { purgeExpired } from "./auth/sessions";
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), "[worker]", ...a);
 
@@ -70,10 +71,13 @@ async function main() {
   };
   await tick();
   const interval = setInterval(tick, env.sweepSeconds * 1000);
+  // Housekeeping: drop expired sessions and old auth tokens hourly.
+  const housekeeping = setInterval(() => purgeExpired().catch((e) => log("purge error:", e.message)), 3600_000);
 
   const shutdown = async (sig: string) => {
     log(`${sig} received, shutting down…`);
     clearInterval(interval);
+    clearInterval(housekeeping);
     await worker?.close().catch(() => {});
     await closeQueue();
     await closeSql();

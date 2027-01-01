@@ -12,29 +12,37 @@ passes, or the attempts run out.
 ## Architecture
 
 ```
- ┌──────────────┐    ┌──────────────────────────┐     ┌──────────────────────┐
- │ Web browser  │    │ Next.js 16 (App Router)   │     │ Supabase             │
- │ Android app  │──▶ │  • pages (RSC)            │──▶  │  • Postgres (truth)  │
- │ (Capacitor   │    │  • REST API /api/*        │     │  • Auth (email/pw)   │
- │  WebView)    │    │  • webhooks (Meta/email)  │     └──────────────────────┘
- └──────────────┘    │  • /api/cron/tick fallback│               ▲
-                     └────────────┬─────────────┘               │
-                                  │ enqueue                      │
-                           ┌──────▼──────┐     jobs    ┌─────────┴────────┐
-                           │   Redis     │ ──────────▶ │ Worker (Node,    │──▶ WhatsApp Cloud API
-                           │  (BullMQ)   │             │ BullMQ + sweeper)│──▶ SMTP / Resend
-                           └─────────────┘             └──────────────────┘
+ ┌──────────────┐     ┌──────────────────────┐  /api/* proxy  ┌──────────────────────────┐
+ │ Web browser  │ ──▶ │ Next.js 16 (web/UI)  │ ─────────────▶ │ PingLoop API (Fastify)   │
+ │ Android app  │     │ server components +  │                │ • own auth (scrypt,       │
+ │ (Capacitor   │     │ client components    │                │   sessions, reset email)  │
+ │  WebView)    │     └──────────────────────┘                │ • REST: loops, contacts…  │
+ └──────────────┘                                             │ • webhooks (Meta, email)  │
+                                                              │ • /api/cron/tick fallback │
+                                                              └──────┬─────────┬─────────┘
+                                                                     │         │ enqueue
+                                                            ┌────────▼───┐ ┌───▼────┐   jobs   ┌────────────────┐
+                                                            │ PostgreSQL │ │ Redis  │ ───────▶ │ Worker (BullMQ │──▶ WhatsApp Cloud API
+                                                            │  (truth)   │◀┤(BullMQ)│          │ + PG sweeper)  │──▶ SMTP / Resend
+                                                            └────────────┘ └────────┘          └────────────────┘
 ```
 
-* **Single backend for web and Android.** The APK is a Capacitor shell that loads the
-  deployed web app (`server.url`), so both share the same API, database, sessions and accounts.
+* **Own backend, no BaaS.** `server/` is a standalone Fastify + TypeScript API that owns
+  authentication, all business logic, webhooks and scheduling. It talks to any PostgreSQL.
+* **Single backend for web and Android.** The Next.js app proxies `/api/*` to the API, so the
+  browser and the Capacitor WebView are same-origin with it and use the same httpOnly session
+  cookie. Native/API clients can use `Authorization: Bearer <token>` (`returnToken: true` on login).
+* **Auth.** Passwords hashed with scrypt (N=2^15); opaque 256-bit session tokens stored only as
+  SHA-256 hashes, sliding 30-day expiry; single-use hashed tokens for password reset (60 min) and
+  email verification (48 h); account lockout after 10 failures; per-IP rate limits; CSRF guard
+  (cookie-authenticated writes must come from an allowed Origin; SameSite=Lax cookies).
 * **Postgres is the source of truth for schedules.** Each follow-up row stores `status`,
   `next_run_at`, `attempts_made`, `lease_until`. Redis only carries transient jobs.
 * **Two scheduling paths converge on one idempotent function** (`processFollowup`):
   1. BullMQ delayed `tick` jobs (precise timing),
   2. a Postgres sweep every `SCHEDULER_SWEEP_SECONDS` that leases due rows with
      `FOR UPDATE SKIP LOCKED` (recovers from Redis loss, worker restarts, missed jobs).
-  Hosts without a long-running worker can call `/api/cron/tick` (e.g. Vercel Cron).
+  Hosts without a long-running worker can call `/api/cron/tick`.
 * **Commit-then-send.** An attempt's message rows are inserted (unique on
   `followup_id, attempt_no, channel`) and `attempts_made` bumped in one transaction
   *before* any provider call, so duplicates are impossible even under concurrent workers.
@@ -42,21 +50,25 @@ passes, or the attempts run out.
   `read` come exclusively from provider webhooks. Mock mode writes `simulated` and is
   labelled everywhere. Nothing ever fabricates delivery.
 
-## Data model (supabase/migrations)
+## Data model (server/migrations)
 
 | table | purpose |
 |---|---|
-| `profiles` | name, timezone, defaults (auto-created by trigger on signup) |
+| `users` | email (citext, unique), scrypt password hash, verification, lockout counters |
+| `sessions` | SHA-256 of session tokens, expiry, user agent / IP |
+| `auth_tokens` | single-use password-reset / email-verify token hashes |
+| `profiles` | name, timezone, defaults (created at registration) |
 | `contacts` | name + E.164 phone and/or email, unique per user |
 | `followups` | the loop: channels, messages, interval, deadline, priority, max attempts, engine state |
 | `messages` | every outbound attempt and inbound reply, provider ids, status timestamps, errors, retries |
 | `message_events` | audit trail per message (sending, retry, provider receipts…) |
 | `integrations` | per-user channel config (non-secret) + mode `mock`/`live` |
-| `integration_secrets` | AES-256-GCM encrypted tokens/passwords; RLS on, no policies |
+| `integration_secrets` | AES-256-GCM encrypted tokens/passwords; never returned by the API |
 | `webhook_events` | raw webhook log for debugging/replay |
 
-RLS is enabled on every table (owner-only policies). The server uses a privileged
-connection and scopes every query by `user_id`.
+Only the API touches the database, and every query is scoped by the authenticated `user_id`
+(cross-user access returns 404 — covered by tests). Migrations are plain SQL applied by
+`server/src/migrate.ts` (checksummed, advisory-locked).
 
 ## Engine rules
 
@@ -74,8 +86,9 @@ connection and scopes every query by `user_id`.
 
 ## Build order (followed)
 
-1. Foundation (Next.js 16, Tailwind 4, shadcn/ui, Supabase local stack, Redis)
-2. Schema + RLS + Auth (register, login, logout, password reset)
+1. Foundation (Next.js 16, Tailwind 4, shadcn/ui, PostgreSQL, Redis, Mailpit)
+2. Schema + own Auth in the Fastify API (register, login, logout, password reset, verification)
+   — the first iteration used Supabase; it was replaced by the self-written backend on request.
 3. Engine (schedule rules, claim/process/deliver, BullMQ worker, sweeper, cron fallback)
 4. Channels (WhatsApp Cloud API client + templates, SMTP/Resend email, mock mode)
 5. Webhooks (Meta verify + signed receipts/replies, inbound email, Resend events)
