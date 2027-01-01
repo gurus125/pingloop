@@ -4,6 +4,15 @@ import { HttpError } from "../data/followups";
 import { sendSystemMail, layout } from "../mailer";
 import { hashPassword, verifyPassword, passwordProblem, DUMMY_HASH } from "./password";
 import { randomToken, sha256 } from "./tokens";
+import { isBreachedPassword } from "./breach";
+
+async function assertPasswordOk(password: string, email: string | undefined, field = "password") {
+  const problem = passwordProblem(password, email);
+  if (problem) throw new HttpError(422, problem, { field });
+  if (await isBreachedPassword(password)) {
+    throw new HttpError(422, "This password has appeared in a known data breach. Please choose a different one.", { field });
+  }
+}
 import { createSession, deleteUserSessions, type AuthUser } from "./sessions";
 
 const MAX_FAILED_LOGINS = 10;
@@ -22,8 +31,7 @@ function normEmail(e: string) {
 
 export async function register(input: { email: string; password: string; name?: string | null }, meta: Meta) {
   const email = normEmail(input.email);
-  const problem = passwordProblem(input.password, email);
-  if (problem) throw new HttpError(422, problem, { field: "password" });
+  await assertPasswordOk(input.password, email);
   const hash = await hashPassword(input.password);
   let user: AuthUser;
   try {
@@ -112,8 +120,7 @@ export async function resetPassword(token: string, password: string, meta: Meta)
   const userId = await consumeToken(token, "password_reset");
   if (!userId) throw new HttpError(400, "This reset link is invalid or has expired. Request a new one.");
   const [u] = await sql<{ email: string }[]>`select email from users where id = ${userId}`;
-  const problem = passwordProblem(password, u.email);
-  if (problem) throw new HttpError(422, problem, { field: "password" });
+  await assertPasswordOk(password, u.email);
   await sql`update users set password_hash = ${await hashPassword(password)}, password_changed_at = now(),
                              failed_logins = 0, locked_until = null,
                              email_verified_at = coalesce(email_verified_at, now())
@@ -148,8 +155,7 @@ export async function notifyIfNewDevice(userId: string, sessionId: string, meta:
 export async function changePassword(userId: string, sessionId: string, current: string, next: string) {
   const [u] = await sql<{ email: string; password_hash: string }[]>`select email, password_hash from users where id = ${userId}`;
   if (!u || !(await verifyPassword(current, u.password_hash))) throw new HttpError(401, "Your current password is incorrect.", { field: "currentPassword" });
-  const problem = passwordProblem(next, u.email);
-  if (problem) throw new HttpError(422, problem, { field: "newPassword" });
+  await assertPasswordOk(next, u.email, "newPassword");
   await sql`update users set password_hash = ${await hashPassword(next)}, password_changed_at = now() where id = ${userId}`;
   await deleteUserSessions(userId, sessionId); // keep this device signed in
   await securityEmail(userId, "Your PingLoop password was changed", "The password for your PingLoop account was just changed. Other devices were signed out.");

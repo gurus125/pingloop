@@ -2,6 +2,19 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { userId, rateKey } from "../app";
 import { audit } from "../audit";
+import { verifyPassword } from "../auth/password";
+
+/**
+ * Re-authentication (SEC-08): replacing stored channel credentials requires the account
+ * password, so a hijacked session alone can't swap in an attacker's tokens.
+ */
+async function requirePasswordForSecrets(req: import("fastify").FastifyRequest, secrets: (string | undefined)[], currentPassword?: string) {
+  if (!secrets.some((s) => s && s.length > 0) || process.env.REQUIRE_PASSWORD_FOR_SECRETS === "false") return;
+  const [u] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${req.auth!.user.id}`;
+  if (!currentPassword || !u || !(await verifyPassword(currentPassword, u.password_hash))) {
+    throw new HttpError(401, "Enter your account password to save new credentials.", { code: "password_required", field: "currentPassword" });
+  }
+}
 
 /** Going live requires a verified email (prevents throwaway accounts from sending). */
 function requireVerifiedForLive(req: import("fastify").FastifyRequest, mode: string) {
@@ -55,6 +68,7 @@ export default async function integrationRoutes(app: FastifyInstance) {
     if (type === "whatsapp") {
       const v = whatsappIntegrationSchema.parse(req.body);
       requireVerifiedForLive(req, v.mode);
+      await requirePasswordForSecrets(req, [v.accessToken, v.appSecret], v.currentPassword);
       if (v.mode === "live" && !v.phoneNumberId) throw new HttpError(422, "Phone number ID is required for live mode");
       if (v.useTemplate && !v.templateName) throw new HttpError(422, "Template name is required when templates are on");
       const row = await saveIntegration(
@@ -79,6 +93,7 @@ export default async function integrationRoutes(app: FastifyInstance) {
     }
     const v = emailIntegrationSchema.parse(req.body);
     requireVerifiedForLive(req, v.mode);
+    await requirePasswordForSecrets(req, [v.smtpPassword, v.resendApiKey], v.currentPassword);
     if (v.mode === "live" && !v.fromEmail) throw new HttpError(422, "From address is required for live mode");
     if (v.mode === "live" && v.provider === "smtp" && !v.smtpHost) throw new HttpError(422, "SMTP host is required");
     const row = await saveIntegration(

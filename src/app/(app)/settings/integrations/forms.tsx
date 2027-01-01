@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Copy, Loader2, MessageCircle, Mail, CheckCircle2, AlertCircle, FlaskConical, Radio, ExternalLink } from "lucide-react";
@@ -16,6 +16,18 @@ interface Common {
   status: "unverified" | "ok" | "error";
   lastError: string | null;
   lastVerifiedAt: string | null;
+}
+
+/** Saving new credentials requires the account password (server-enforced, SEC-08). */
+function ConfirmPassword({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="space-y-1.5 rounded-xl border border-warning/40 bg-warning/5 p-3">
+      <Label htmlFor={id}>Confirm with your PingLoop password</Label>
+      <Input id={id} type="password" autoComplete="current-password" value={value} onChange={(e) => onChange(e.target.value)} data-testid="confirm-password" />
+      <p className="text-[11px] text-muted-foreground">Required whenever you save new credentials.</p>
+    </div>
+  );
 }
 
 function ModeSwitch({ mode, onChange }: { mode: "mock" | "live"; onChange: (m: "mock" | "live") => void }) {
@@ -196,6 +208,7 @@ export function WhatsAppForm({
   const [displayPhone, setDisplayPhone] = useState(String(c.displayPhone ?? ""));
   const [accessToken, setAccessToken] = useState("");
   const [appSecret, setAppSecret] = useState("");
+  const [waPassword, setWaPassword] = useState("");
   const [useTemplate, setUseTemplate] = useState(Boolean(c.useTemplate));
   const [templateName, setTemplateName] = useState(String(c.templateName ?? ""));
   const [templateLanguage, setTemplateLanguage] = useState(String(c.templateLanguage ?? "en"));
@@ -216,6 +229,7 @@ export function WhatsAppForm({
         displayPhone,
         accessToken: accessToken || undefined,
         appSecret: appSecret || undefined,
+        currentPassword: accessToken || appSecret ? waPassword : undefined,
         useTemplate,
         templateName,
         templateLanguage,
@@ -228,6 +242,7 @@ export function WhatsAppForm({
     if (!res.ok) return toast.error(json.error ?? "Could not save");
     setAccessToken("");
     setAppSecret("");
+    setWaPassword("");
     toast.success(mode === "live" ? "WhatsApp saved — now test the connection" : "WhatsApp set to mock mode");
     router.refresh();
   }
@@ -334,6 +349,7 @@ export function WhatsAppForm({
           <CopyField label="Verify token" value="WHATSAPP_WEBHOOK_VERIFY_TOKEN (server env)" ok={webhook.verifyTokenSet} okText="configured" missingText="not set on server" />
           <p className="text-[11px] text-muted-foreground">Subscribe the app to the <b>messages</b> field. Graph API {webhook.apiVersion}. Signatures are verified with the app secret.</p>
         </div>
+        {(accessToken || appSecret) && <ConfirmPassword value={waPassword} onChange={setWaPassword} />}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button type="submit" disabled={saving} className="h-9" data-testid="save-whatsapp">
             {saving && <Loader2 className="animate-spin" />} Save
@@ -365,6 +381,7 @@ export function EmailForm({
   const [smtpUser, setSmtpUser] = useState(String(c.smtpUser ?? ""));
   const [smtpPassword, setSmtpPassword] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
+  const [emPassword, setEmPassword] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function save(e: React.FormEvent) {
@@ -385,6 +402,7 @@ export function EmailForm({
         smtpUser,
         smtpPassword: smtpPassword || undefined,
         resendApiKey: resendApiKey || undefined,
+        currentPassword: smtpPassword || resendApiKey ? emPassword : undefined,
       }),
     });
     const json = await res.json().catch(() => ({}));
@@ -392,6 +410,7 @@ export function EmailForm({
     if (!res.ok) return toast.error(json.error ?? "Could not save");
     setSmtpPassword("");
     setResendApiKey("");
+    setEmPassword("");
     toast.success(mode === "live" ? "Email saved — now test the connection" : "Email set to mock mode");
     router.refresh();
   }
@@ -481,6 +500,7 @@ export function EmailForm({
             thread headers PingLoop sets, or by the sender&apos;s address. SMTP only confirms the server accepted the message; “delivered/opened” needs Resend events.
           </p>
         </div>
+        {(smtpPassword || resendApiKey) && <ConfirmPassword value={emPassword} onChange={setEmPassword} />}
         <Button type="submit" disabled={saving} className="h-9" data-testid="save-email">
           {saving && <Loader2 className="animate-spin" />} Save
         </Button>

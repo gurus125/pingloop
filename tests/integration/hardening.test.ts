@@ -8,6 +8,10 @@ import { sql, closeSql } from "@server/db";
 import { isPrivateAddress, vetOutboundHost } from "@server/net-guard";
 import { checkConfig } from "@server/config-check";
 import { REDACT_PATHS } from "@server/logger";
+import { isBreachedPassword } from "@server/auth/breach";
+import { createHash } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { createTestUser, deleteTestUser } from "../helpers";
 
 let app: FastifyInstance;
@@ -77,6 +81,52 @@ describe("HTTP hardening", () => {
     expect(bad.statusCode).toBe(422);
     const ok = await app.inject({ method: "PUT", url: "/api/profile", headers: { cookie }, payload: { timezone: "Asia/Kolkata" } });
     expect(ok.statusCode).toBe(200);
+  });
+});
+
+describe("credential re-authentication & breached passwords", () => {
+  it("requires the account password to store new channel secrets", async () => {
+    await sql`update users set email_verified_at = now() where id = ${user.id}`;
+    const body = { mode: "live", phoneNumberId: "123456", accessToken: "EAA-NEW-TOKEN" };
+    const denied = await app.inject({ method: "PUT", url: "/api/integrations/whatsapp", headers: { cookie }, payload: body });
+    expect(denied.statusCode).toBe(401);
+    expect(denied.json().details.code).toBe("password_required");
+    const wrong = await app.inject({ method: "PUT", url: "/api/integrations/whatsapp", headers: { cookie }, payload: { ...body, currentPassword: "nope-nope-1" } });
+    expect(wrong.statusCode).toBe(401);
+    const ok = await app.inject({ method: "PUT", url: "/api/integrations/whatsapp", headers: { cookie }, payload: { ...body, currentPassword: user.password } });
+    expect(ok.statusCode).toBe(200);
+    // Changing non-secret settings doesn't need the password.
+    const plain = await app.inject({ method: "PUT", url: "/api/integrations/whatsapp", headers: { cookie }, payload: { mode: "live", phoneNumberId: "123456", displayPhone: "+1 555" } });
+    expect(plain.statusCode).toBe(200);
+    await sql`delete from integrations where user_id = ${user.id}`;
+  });
+
+  it("rejects breached passwords via k-anonymity when enabled, and fails open", async () => {
+    const pw = "Breached-Password-1";
+    const hash = createHash("sha1").update(pw).digest("hex").toUpperCase();
+    let seenPath = "";
+    const server = http.createServer((req, res) => {
+      seenPath = req.url ?? "";
+      res.end(`${hash.slice(5)}:42\r\n0000000000000000000000000000000000A:0`);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    process.env.HIBP_BASE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      expect(await isBreachedPassword(pw)).toBe(false); // disabled by default
+      process.env.PASSWORD_BREACH_CHECK = "true";
+      expect(await isBreachedPassword(pw)).toBe(true);
+      expect(seenPath).toBe(`/range/${hash.slice(0, 5)}`); // only the 5-char prefix is sent
+      expect(await isBreachedPassword("Some-Other-Password-9")).toBe(false);
+      const res = await app.inject({ method: "POST", url: "/api/auth/register", payload: { email: `breach-${Date.now()}@example.com`, password: pw }, remoteAddress: "10.77.9.1" });
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error).toMatch(/data breach/);
+      process.env.HIBP_BASE_URL = "http://127.0.0.1:1"; // unreachable → fail open
+      expect(await isBreachedPassword(pw)).toBe(false);
+    } finally {
+      delete process.env.PASSWORD_BREACH_CHECK;
+      delete process.env.HIBP_BASE_URL;
+      server.close();
+    }
   });
 });
 

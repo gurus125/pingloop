@@ -96,6 +96,7 @@ export const whatsappIntegrationSchema = z.object({
   accessToken: z.string().trim().max(1024).optional(), // omitted => keep existing
   appSecret: z.string().trim().max(256).optional(),
   useTemplate: z.boolean().default(false),
+  currentPassword: z.string().max(200).optional(),
   templateName: z.string().trim().max(512).optional().default(""),
   templateLanguage: z.string().trim().max(16).optional().default("en"),
   templateHasBodyParam: z.boolean().default(true),
@@ -114,6 +115,7 @@ export const emailIntegrationSchema = z.object({
   smtpUser: z.string().trim().max(255).optional().default(""),
   smtpPassword: z.string().max(1024).optional(),
   resendApiKey: z.string().trim().max(256).optional(),
+  currentPassword: z.string().max(200).optional(),
 });
 
 export function isValidTimeZone(tz: string): boolean {
