@@ -1,8 +1,8 @@
 # Testing PingLoop
 
-Three layers, all running against **real infrastructure**: PostgreSQL, Redis and Mailpit from
-`docker-compose.dev.yml`. Nothing is mocked except the Meta Graph API, which requires credentials. The
-WhatsApp client is tested against a local HTTP server that speaks the documented Graph API contract.
+**144 unit + integration tests and 23 browser end-to-end tests**, all running against **real infrastructure**: PostgreSQL, Redis and Mailpit from `docker-compose.dev.yml`. Only third-party APIs that need credentials are faked: Meta's Graph API, Google OAuth/FCM and Have I Been Pwned are replaced by local HTTP servers that follow their documented contracts. CI (`.github/workflows/ci.yml`) runs everything on every push, including e2e against a **production build**.
+
+Start the infrastructure, then apply migrations:
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d
@@ -12,35 +12,69 @@ docker compose -f docker-compose.dev.yml up -d
 npm run db:migrate
 ```
 
-Unit and integration tests (71):
+Unit and integration tests (144). They use an isolated `pingloop_test` database:
 
 ```bash
 npm test
 ```
 
-Browser end-to-end tests (13). This starts `npm run dev` if nothing is listening on port 3000:
+The same, with coverage thresholds:
+
+```bash
+npm run test:coverage
+```
+
+Browser e2e tests (23), including the axe WCAG 2.1 AA checks. This starts `npm run dev` if nothing is running:
 
 ```bash
 npm run e2e
 ```
 
-Type-check the web app and the server:
+The engine load test (10,000 due loops, 4 workers):
+
+```bash
+npx tsx scripts/load-test.ts 10000 4
+```
+
+Type-check and lint:
 
 ```bash
 npm run typecheck
 ```
 
-Lint:
-
 ```bash
 npx eslint src server tests
 ```
 
-> Stop `npm run worker` before `npm test`. The integration tests drive the engine directly, and a
-> running worker can race them for the same due rows. This is harmless to data, because processing is
-> idempotent, but a test can then see `skipped` instead of `sent`. The e2e tests, by contrast, **need** the worker.
+Integration tests run in their own database (`tests/global-setup.ts` creates and migrates `<db>_test`), so a running dev stack can't interfere.
 
-## Unit: `tests/unit/logic.test.ts` (33 tests)
+## Results (latest run)
+| Suite | Result |
+|---|---|
+| Unit + integration | 144/144 passing; coverage on server + shared: ~77% statements, ~82% lines (CI fails below 75/62/78/80 for statements/branches/functions/lines) |
+| E2E (Playwright, Pixel 7, production build) | 23/23 passing |
+| Accessibility (axe, WCAG 2.1 AA, 16 screens) | 0 serious or critical violations |
+| Lighthouse mobile (login / landing) | Performance 96 / 94, Accessibility 100 / 98, Best Practices 100, SEO 100 |
+| Load test | 10,000 loops → 10,000 messages, **0 duplicates, 0 missed**, ~600 loops/s with 4 workers |
+| Backup/restore | `scripts/backup.sh` → `pg_restore` into a fresh DB verified (users, loops, migrations intact) |
+| Docker | API image builds and boots (368 MB); web image builds in CI |
+
+## Integration test files
+| File | Tests | Covers |
+|---|---|---|
+| engine.test.ts | 15 | Scheduling rules, duplicate prevention, deadline/max attempts, pause/resume/cancel, replies, leases; WhatsApp contract (payloads, templates, errors, retries) |
+| email-webhooks.test.ts | 9 | Real SMTP to Mailpit, threading, inbound replies; Meta webhooks (signatures, receipts, replay); Resend/Svix; cron |
+| auth.test.ts | 19 | Registration/login/lockout/rate limits, reset, change password, verification, email change, security emails, `__Host-` cookie, magic links, API tokens, CSRF, per-user isolation, account deletion |
+| mfa.test.ts | 3 | RFC 6238 vectors, enable/login/replay/recovery codes/disable, lockout |
+| compliance.test.ts | 12 | STOP opt-out, suppression, RFC 8058 unsubscribe, bounces, daily cap, loop cap, idempotency, verified-before-live, do-not-contact API, audit log |
+| hardening.test.ts | 16 | Request IDs, security headers, 404s for bad IDs, CSRF via Sec-Fetch-Site, 413, time zones, password for secrets, breached passwords, OpenAPI, readiness, replay dedupe, SSRF, fail-fast config, log redaction |
+| product.test.ts | 11 | Variables, quiet hours and send-now override, deadline clamp, sessions, JSON/CSV export (formula-safe), templates, pagination, dashboard, CSV import, profile |
+| whatsapp-advanced.test.ts | 6 | 24 h window auto-template, template listing, read receipts, account errors, quick-reply snooze |
+| escalation-webhooks.test.ts | 6 | Channel escalation; outgoing webhooks (outbox triggers, HMAC signatures, retries, test ping, SSRF) |
+| ops.test.ts | 5 | Key rotation, metrics auth, crash recovery (stuck sends), Redis loss, retention |
+| push.test.ts | 2 | FCM HTTP v1 with a verified service-account JWT, dead-token cleanup |
+
+## Unit: `tests/unit/logic.test.ts` (34 tests) and `product.test.ts` (6 tests)
 
 Pure logic:
 - Tick decisions: initial message, then follow-ups; max attempts; deadline beats remaining attempts; nothing sent at the exact deadline; paused loops skip.
@@ -50,40 +84,7 @@ Pure logic:
 - WhatsApp payload shape (no `+`), `X-Hub-Signature-256` verification, parsing non-text inbound messages.
 - Email: extracting PingLoop IDs from `References`, stripping quoted replies, parsing addresses, normalising Mailgun form posts, rejecting stale Svix timestamps.
 
-## Integration: `tests/integration/*` (38 tests, real Postgres)
-
-**Engine (`engine.test.ts`)**
-- Mock mode: the initial message is sent and recorded as `simulated` with no `delivered_at`; the next run is exactly one interval later; the second attempt uses the follow-up text.
-- Duplicate prevention: three concurrent `processFollowup` calls produce exactly one attempt; double delivery sends once.
-- An identical follow-up created twice within 2 minutes is rejected.
-- Deadline expiry with nothing sent after it; next run clamped to the deadline; max attempts followed by a final wait, then expiry.
-- Pause blocks sends; resuming an overdue loop makes it due immediately; cancel stops already-queued messages.
-- A reply completes the loop, and webhook retries are de-duplicated.
-- Parallel sweepers never double-claim (`FOR UPDATE SKIP LOCKED` lease).
-- Live WhatsApp against the fake Graph server: exact request URL, auth header and body; template payload; permanent error `131047` fails the message with a template hint and fails the loop; a transient `503` is retried with backoff and then succeeds; replies are matched by `context.id`.
-
-**Email and webhooks (`email-webhooks.test.ts`)**, all over HTTP through Fastify `inject()`
-- **Real SMTP to Mailpit**: the email arrives with the `Message-ID <pl-{id}@domain>`; the follow-up carries `In-Reply-To`; an inbound Postmark-style reply is matched, has its quoted text stripped and completes the loop.
-- An unreachable SMTP server leads to a retry, never a fake "sent".
-- WhatsApp webhook: the verify handshake accepts only the right token; a bad signature gets 401; a signed payload moves the message to delivered, then read, records the reply and completes the loop; Meta's retries cause no duplicates; failure statuses are recorded with error codes.
-- Resend webhook: invalid Svix signatures are rejected; `email.delivered` maps to `delivered`.
-- Cron endpoint: requires the secret and processes due loops inline.
-
-**Auth and authorization (`auth.test.ts`)**
-- Registration sets an httpOnly, SameSite=Lax cookie; `/me` works; the password is stored as a scrypt hash.
-- Verification email, with a single-use token.
-- Duplicate emails (case-insensitive), weak passwords and invalid emails are rejected.
-- Login with the right password only; identical errors for unknown accounts (no enumeration); Bearer tokens; only token hashes are stored.
-- Logout invalidates the session server-side; lockout after 10 failures; per-IP rate limit (production default of 10/min).
-- Password reset: email sent, also delivered over SMTP to Mailpit; single-use token; every other session signed out; old password rejected.
-- Forgot-password returns the same response for unknown emails.
-- Changing the password requires the current one and keeps the current device signed in.
-- Every API route returns 401 without a session.
-- CSRF: cookie-authenticated writes from a foreign `Origin` get 403.
-- **Per-user isolation**: user B gets 404 on user A's loop for read, action and delete, and sees an empty list.
-- Account deletion removes the user's data.
-
-## End-to-end: `tests/e2e/app.spec.ts` (Playwright, Pixel 7 plus desktop Chrome)
+## End-to-end: `tests/e2e/*.spec.ts` (23 tests; Playwright, Pixel 7 plus desktop Chrome)
 
 Runs the real web app, API, worker, Postgres, Redis and Mailpit:
 1. Signed-out visitors are redirected to `/login?next=…`.
@@ -97,6 +98,15 @@ Runs the real web app, API, worker, Postgres, Redis and Mailpit:
 9. Contacts: add, search, open.
 10. History filtered by "Simulated" shows honest labels.
 11. Dark mode toggle.
+12. Compliance: unverified accounts can't go live; privacy and terms pages are public.
+13. Variables preview, and "Follow up again" prefilling the composer.
+14. Security page (this device listed, JSON export downloads).
+15. Channel escalation (WhatsApp first, email from message #2).
+16. Outgoing webhooks (add an endpoint, see the secret once, test ping to a local receiver).
+17. Schedule view (projected sends grouped by day).
+18. Magic-link sign-in through a real email in Mailpit.
+19. Two-factor setup, then sign-in with a TOTP code computed from the shown secret.
+20. axe accessibility scans of 5 public screens and 11 app screens.
 
 ## Manual checks done during development
 
@@ -109,4 +119,5 @@ Runs the real web app, API, worker, Postgres, Redis and Mailpit:
 
 - Sending through the real Meta WhatsApp Cloud API (needs a WABA, phone number ID and token).
 - Resend's live API and its real webhooks (the signature logic is tested with locally generated Svix signatures).
-- Running the APK on a device or emulator: this build container has no KVM, so no emulator could run.
+- Running the APK on a device or emulator: this build container has no KVM, so no emulator could run. See the manual test plan in docs/ANDROID.md.
+- Push notifications end to end: this needs a Firebase project. The server side is tested against fake OAuth and FCM servers.

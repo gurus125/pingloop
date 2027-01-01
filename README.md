@@ -14,6 +14,11 @@ or the attempts run out.
 - **Scheduler**: BullMQ on Redis, plus a Postgres sweeper as a safety net, plus an HTTP cron fallback.
 - **Channels**: the official Meta WhatsApp Business Cloud API, and email over SMTP or the Resend API. Both have a clearly labelled mock mode.
 - **Android**: a Capacitor 9 shell that uses the same backend and the same accounts.
+- **Production hardening** (see [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md), 121 of 131 tasks done):
+  - **Account security**: 2FA (TOTP), magic-link sign-in, personal API tokens, device sessions, email change, and security emails.
+  - **Compliance**: STOP opt-out, one-click unsubscribe and bounce suppression, send caps, an audit log, data export and account deletion.
+  - **Operations**: a nonce-based CSP, SSRF guards, Prometheus metrics, a slim 368 MB API image, CI with e2e tests against a production build, and WCAG 2.1 AA checks.
+  - **Product**: quiet hours, message variables, channel escalation, outgoing webhooks, CSV import and a schedule view.
 
 See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the architecture, [PROGRESS.md](PROGRESS.md) for status and
 [TESTING.md](TESTING.md) for the test strategy.
@@ -246,6 +251,11 @@ HTTPS. The `CAP_SERVER_URL` mode only allows cleartext for `http://` URLs.
 
 | Script | What it does |
 |---|---|
+| `npm run admin -- <cmd>` | Operator CLI: stats, seed-demo, loop, retry-message, reset-password, reencrypt-secrets… |
+| `npm run build:server` | Bundle the API/worker into `dist-server/` (used by the Docker image) |
+| `npm run test:coverage` | Tests with coverage thresholds |
+| `npx tsx scripts/load-test.ts 10000 4` | Engine load test (isolated test DB) |
+| `./scripts/backup.sh` | pg_dump backup with rotation |
 | `npm run dev` | API, worker and web together (concurrently) |
 | `npm run db:migrate` | Apply SQL migrations |
 | `npm run start:api` / `npm run worker` | Production API and worker |
