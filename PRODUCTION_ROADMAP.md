@@ -131,9 +131,9 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] UI-17 P1: Variable chips (`{{first_name}}`) in the composer with a live preview.
 
 ## 9. Accessibility and internationalisation (A11Y)
-- [ ] A11Y-01 P1: Automated axe checks in the e2e suite.
-- [ ] A11Y-02 P1: Keyboard/focus audit; labels on every icon button.
-- [ ] A11Y-03 P1: Colour-contrast audit (WCAG AA) in both themes.
+- [x] A11Y-01 P1: Automated axe checks in the e2e suite.
+- [~] A11Y-02 P1: Keyboard/focus audit; labels on every icon button.
+- [x] A11Y-03 P1: Colour-contrast audit (WCAG AA) in both themes.
 - [ ] A11Y-04 P1: `prefers-reduced-motion` support.
 - [ ] A11Y-05 P2: i18n framework (English, Hindi).
 
@@ -149,8 +149,8 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] OPS-03 P1: Prometheus `/metrics` (sends by channel/status, failures, queue depth, due backlog, HTTP latency), protected by a token.
 - [ ] OPS-04 P1: Optional error tracking hook (`SENTRY_DSN`).
 - [ ] OPS-05 P1: Alerting guide (worker down, backlog growing, failure spike).
-- [ ] OPS-06 P0: CI (GitHub Actions): typecheck, lint, unit+integration with Postgres/Redis/Mailpit services, web build, e2e.
-- [ ] OPS-07 P1: Slim production images (compiled server bundle, production dependencies only).
+- [x] OPS-06 P0: CI (GitHub Actions): typecheck, lint, unit+integration with Postgres/Redis/Mailpit services, web build, e2e.
+- [x] OPS-07 P1: Slim production images (compiled server bundle, production dependencies only).
 - [ ] OPS-08 P1: Versioning + CHANGELOG; version shown in the health check and Settings.
 - [x] OPS-09 P1: Admin CLI (create user, reset password, inspect/retry a loop, purge).
 - [ ] OPS-10 P1: Staging vs production configuration guide.
@@ -165,13 +165,13 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 ## 13. Android (AND)
 - [!] AND-01 P1: Run on an emulator/device. **Blocked here: no KVM.** Document the manual test plan.
 - [ ] AND-02 P1: Push notifications on reply (Capacitor Push + FCM). Needs a Firebase project.
-- [ ] AND-03 P1: Android App Links (open `/loops/:id` from emails and notifications).
-- [ ] AND-04 P1: Automate version bumps; signing via CI secrets.
+- [x] AND-03 P1: Android App Links (open `/loops/:id` from emails and notifications).
+- [x] AND-04 P1: Automate version bumps; signing via CI secrets.
 - [ ] AND-05 P1: Play Store listing assets (icon 512, feature graphic, screenshots), Data safety form notes.
-- [ ] AND-06 P1: Share target: share text from any app into the composer.
-- [ ] AND-07 P1: Keyboard-resize and back-gesture behaviour; safe areas on gesture-nav devices.
+- [x] AND-06 P1: Share target: share text from any app into the composer.
+- [x] AND-07 P1: Keyboard-resize and back-gesture behaviour; safe areas on gesture-nav devices.
 - [ ] AND-08 P2: Biometric app lock.
-- [ ] AND-09 P1: Rebuild the debug APK after these changes; verify its manifest.
+- [x] AND-09 P1: Rebuild the debug APK after these changes; verify its manifest.
 
 ## 14. Documentation and legal (DOC)
 - [ ] DOC-01 P1: Operator runbook (deploy, roll back, restore, rotate keys, incident checklist).

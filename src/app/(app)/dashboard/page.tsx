@@ -98,7 +98,7 @@ export default async function DashboardPage() {
           <ol className="grid gap-2 sm:grid-cols-3">
             {steps.map((st) => (
               <li key={st.label}>
-                <Link href={st.href} className={cn("flex items-start gap-2.5 rounded-xl border p-3 transition hover:bg-muted/40", st.done && "opacity-60")}>
+                <Link href={st.href} className={cn("flex items-start gap-2.5 rounded-xl border p-3 transition hover:bg-muted/40", st.done && "bg-muted/40")}>
                   {st.done ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
                   <span>
                     <span className={cn("block text-sm font-medium", st.done && "line-through")}>{st.label}</span>

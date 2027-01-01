@@ -56,7 +56,7 @@ export async function migrate(log: (m: string) => void = console.log): Promise<s
 }
 
 // CLI entry
-if (process.argv[1]?.replace(/\\/g, "/").endsWith("server/src/migrate.ts")) {
+if (/(server\/src\/migrate\.ts|dist\/migrate\.js)$/.test((process.argv[1] ?? "").replace(/\\/g, "/"))) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("dotenv").config({ path: [".env.local", ".env"], quiet: true });
   migrate()

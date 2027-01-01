@@ -20,7 +20,9 @@ export function checkConfig(role: "api" | "worker"): { errors: string[]; warning
   else if (Buffer.from(key, "base64").length !== 32) errors.push("ENCRYPTION_KEY must be 32 bytes, base64 encoded");
 
   if (role === "api") {
-    push(!env.appUrl.startsWith("https://"), `APP_URL should be https in production (got ${env.appUrl})`);
+    const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(env.appUrl);
+    if (local && prod) warnings.push(`APP_URL is ${env.appUrl} (loopback) — fine for local/CI production runs only`);
+    else push(!env.appUrl.startsWith("https://"), `APP_URL should be https in production (got ${env.appUrl})`);
     push(!env.systemSmtpUrl, "SMTP_URL is not set: password-reset emails cannot be delivered");
     push(!env.waVerifyToken || env.waVerifyToken.length < 16, "WHATSAPP_WEBHOOK_VERIFY_TOKEN should be a random string of 16+ characters");
     push(!env.emailInboundSecret || env.emailInboundSecret.length < 16, "EMAIL_INBOUND_SECRET should be a random string of 16+ characters");

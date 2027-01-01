@@ -25,7 +25,7 @@ export function ChannelPills({ channels }: { channels: Channel[] }) {
 
 const FOLLOWUP_STYLES: Record<FollowupStatus, { label: string; cls: string; dot: string }> = {
   active: { label: "Active", cls: "bg-primary/10 text-primary", dot: "bg-primary" },
-  paused: { label: "Paused", cls: "bg-warning/15 text-[color-mix(in_oklch,var(--warning),black_35%)] dark:text-warning", dot: "bg-warning" },
+  paused: { label: "Paused", cls: "bg-warning/15 text-[color-mix(in_oklch,var(--warning),black_25%)] dark:text-warning", dot: "bg-warning" },
   completed: { label: "Completed", cls: "bg-success/12 text-success", dot: "bg-success" },
   cancelled: { label: "Cancelled", cls: "bg-muted text-muted-foreground", dot: "bg-muted-foreground" },
   expired: { label: "No reply", cls: "bg-destructive/10 text-destructive", dot: "bg-destructive" },
@@ -119,12 +119,12 @@ export function PriorityFlag({ priority, showNormal = false }: { priority: Prior
 }
 
 const AVATAR_COLORS = [
-  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-  "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-  "bg-rose-500/15 text-rose-700 dark:text-rose-300",
-  "bg-violet-500/15 text-violet-700 dark:text-violet-300",
-  "bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
+  "bg-sky-500/15 text-sky-800 dark:text-sky-300",
+  "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  "bg-rose-500/15 text-rose-800 dark:text-rose-300",
+  "bg-violet-500/15 text-violet-800 dark:text-violet-300",
+  "bg-teal-500/15 text-teal-800 dark:text-teal-300",
 ];
 
 export function ContactAvatar({ name, className }: { name: string | null; className?: string }) {

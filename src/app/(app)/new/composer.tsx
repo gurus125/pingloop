@@ -99,6 +99,7 @@ export function Composer({
   mock,
   templates = [],
   prefill,
+  sharedText,
 }: {
   contacts: ContactOption[];
   defaults: { channels: Channel[]; intervalMinutes: number };
@@ -106,6 +107,8 @@ export function Composer({
   mock: { whatsapp: boolean; email: boolean };
   templates?: { id: string; name: string; body: string }[];
   prefill?: Prefill;
+  /** Text shared into the app from another Android app (share target). */
+  sharedText?: string;
 }) {
   const router = useRouter();
   const initial = contacts.find((c) => c.id === initialContactId);
@@ -125,7 +128,7 @@ export function Composer({
     return defaults.channels.length ? defaults.channels : ["whatsapp"];
   });
   const startInterval = prefill?.intervalMinutes ?? (defaults.intervalMinutes || 1440);
-  const [message, setMessage] = useState(prefill?.message ?? "");
+  const [message, setMessage] = useState(prefill?.message ?? sharedText ?? "");
   const [sameFollowup, setSameFollowup] = useState(false);
   const [followup, setFollowup] = useState(prefill?.followup ?? "");
   const [subject, setSubject] = useState(prefill?.subject ?? "");
@@ -464,7 +467,7 @@ export function Composer({
                     rows={3}
                     className="min-h-20 resize-none border-0 bg-transparent text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
                   />
-                  <div className="flex justify-end px-2 pb-1 text-[11px] opacity-60">
+                  <div className="flex justify-end px-2 pb-1 text-[11px] text-bubble-meta">
                     {message.length}/4096 · first message
                   </div>
                 </div>
@@ -487,7 +490,7 @@ export function Composer({
                       rows={2}
                       className="min-h-14 resize-none border-0 bg-transparent text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
                     />
-                    <div className="flex justify-end px-2 pb-1 text-[11px] opacity-60">repeats on every follow-up</div>
+                    <div className="flex justify-end px-2 pb-1 text-[11px] text-bubble-meta">repeats on every follow-up</div>
                   </div>
                 )}
                 <label className="flex items-center justify-end gap-2 text-xs text-muted-foreground">

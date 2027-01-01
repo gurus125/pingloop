@@ -85,12 +85,12 @@ export function LoopActions({ followup: f }: Props) {
   return (
     <div className="flex items-center gap-1">
       {f.status === "active" && (
-        <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-xl" onClick={() => act("pause", "Paused — no messages will be sent")} disabled={!!busy} data-testid="pause">
+        <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-xl" onClick={() => act("pause", "Paused — no messages will be sent")} disabled={!!busy} data-testid="pause" aria-label="Pause loop">
           {busy === "pause" ? <Loader2 className="animate-spin" /> : <Pause />} <span className="hidden sm:inline">Pause</span>
         </Button>
       )}
       {f.status === "paused" && (
-        <Button size="sm" className="h-9 gap-1.5 rounded-xl" onClick={() => act("resume", "Resumed")} disabled={!!busy} data-testid="resume">
+        <Button size="sm" className="h-9 gap-1.5 rounded-xl" onClick={() => act("resume", "Resumed")} disabled={!!busy} data-testid="resume" aria-label="Resume loop">
           {busy === "resume" ? <Loader2 className="animate-spin" /> : <Play />} <span className="hidden sm:inline">Resume</span>
         </Button>
       )}

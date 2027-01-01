@@ -37,7 +37,7 @@ services:
 
   worker:
     build: { context: ., target: api }
-    command: ["npm", "run", "worker"]
+    command: ["node", "--enable-source-maps", "dist/worker.js"]
     env_file: .env
     environment:
       DATABASE_URL: postgresql://pingloop:${POSTGRES_PASSWORD:-pingloop}@postgres:5432/pingloop

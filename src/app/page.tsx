@@ -55,7 +55,7 @@ export default function Landing() {
         <div className="relative mx-auto w-full max-w-[330px]">
           <div className="rounded-[2.5rem] border-8 border-foreground/90 bg-background shadow-2xl">
             <div className="flex items-center gap-3 border-b px-4 pt-6 pb-3">
-              <span className="flex size-9 items-center justify-center rounded-full bg-amber-500/15 text-sm font-semibold text-amber-700 dark:text-amber-300">RK</span>
+              <span className="flex size-9 items-center justify-center rounded-full bg-amber-500/15 text-sm font-semibold text-amber-800 dark:text-amber-300">RK</span>
               <div className="flex-1">
                 <div className="text-sm font-semibold">Rahul Kapoor</div>
                 <div className="text-[11px] text-muted-foreground">Proposal sign-off · 2 of 4 sent</div>
@@ -123,13 +123,13 @@ function Bubble({ children, out, time, status, channel }: { children: React.Reac
     <div className={out ? "flex justify-end" : "flex justify-start"}>
       <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] shadow-sm ${out ? "rounded-tr-md bg-bubble-out text-bubble-out-foreground" : "rounded-tl-md bg-bubble-in"}`}>
         {channel && (
-          <div className="mb-0.5 flex items-center gap-1 text-[10px] opacity-60">
+          <div className={`mb-0.5 flex items-center gap-1 text-[10px] ${out ? "text-bubble-meta" : "text-muted-foreground"}`}>
             {channel === "whatsapp" ? <MessageCircle className="size-2.5" /> : <Mail className="size-2.5" />}
             {channel === "whatsapp" ? "WhatsApp" : "Email"}
           </div>
         )}
         {children}
-        <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] opacity-60">
+        <div className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${out ? "text-bubble-meta" : "text-muted-foreground"}`}>
           {time} {status && <CheckCheck className={`size-3 ${status === "read" ? "text-info" : ""}`} />}
         </div>
       </div>

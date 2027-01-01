@@ -82,8 +82,8 @@ export function ProfileForm({
           <Input id="p-name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
         </div>
         <div className="space-y-1.5">
-          <Label>Email</Label>
-          <Input value={email ?? ""} disabled />
+          <Label htmlFor="p-email">Email</Label>
+          <Input id="p-email" value={email ?? ""} disabled readOnly />
         </div>
       </div>
       <div className="space-y-1.5">

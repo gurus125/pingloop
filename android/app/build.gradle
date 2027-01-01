@@ -16,14 +16,20 @@ def keystorePropsFile = rootProject.file("keystore.properties")
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) { keystorePropsFile.withInputStream { keystoreProps.load(it) } }
 
+// App version comes from package.json: versionName = "x.y.z", versionCode = x*10000 + y*100 + z.
+def pkgJson = new groovy.json.JsonSlurper().parse(rootProject.file("../package.json"))
+def (vMajor, vMinor, vPatch) = pkgJson.version.tokenize(".").collect { it.replaceAll("[^0-9].*", "").toInteger() }
+def appLinkHost = project.findProperty("appLinkHost") ?: System.getenv("APP_LINK_HOST") ?: "pingloop.example.com"
+
 android {
     namespace = "app.pingloop.mobile"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "app.pingloop.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionName pkgJson.version
+        manifestPlaceholders = [appLinkHost: appLinkHost]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
