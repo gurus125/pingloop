@@ -25,6 +25,10 @@ export const env = {
   get corsOrigins() {
     return (read("CORS_ORIGINS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   },
+  /** Max auth attempts (login/register/reset) per IP per minute. */
+  get authRateLimit() {
+    return Math.max(1, Number(read("AUTH_RATE_LIMIT_PER_MIN") ?? 10));
+  },
   get sessionCookie() {
     return read("SESSION_COOKIE_NAME") ?? "pl_session";
   },

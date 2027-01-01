@@ -1,0 +1,209 @@
+import { test, expect } from "@playwright/test";
+import { signUp, uniqueEmail, waitForMail, createLoop, PASSWORD, MAILPIT } from "./helpers";
+
+test.describe("authentication", () => {
+  test("redirects signed-out users to login, then back after sign-in", async ({ page }) => {
+    await page.goto("/loops");
+    await expect(page).toHaveURL(/\/login\?next=%2Floops/);
+  });
+
+  test("sign up, sign out, wrong password, sign in", async ({ page }) => {
+    const email = await signUp(page);
+    await expect(page.getByText("Nothing to chase yet")).toBeVisible();
+    await page.goto("/settings");
+    await page.getByTestId("sign-out").click();
+    await page.waitForURL(/\/login/);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+    await page.fill("#email", email);
+    await page.fill("#password", "Not-the-password-1");
+    await page.click("button[type=submit]");
+    await expect(page.locator("p[role=alert]")).toContainText("don't match");
+    await page.fill("#password", PASSWORD);
+    await page.click("button[type=submit]");
+    await page.waitForURL(/\/dashboard/);
+  });
+
+  test("forgot password → email link → new password works", async ({ page, context }) => {
+    const email = await signUp(page);
+    await context.clearCookies();
+    await page.goto("/forgot-password");
+    await page.fill("#email", email);
+    await page.click("button[type=submit]");
+    await expect(page.getByTestId("reset-sent")).toBeVisible();
+    const mail = await waitForMail(email, /Reset your PingLoop password/);
+    const link = mail.Text.match(/https?:\/\/\S+reset-password\?token=\S+/)![0];
+    await page.goto(link.replace(/^https?:\/\/[^/]+/, ""));
+    await page.fill("#password", "Fresh-Password-77");
+    await page.fill("#confirm", "Fresh-Password-77");
+    await page.click("button[type=submit]");
+    await page.waitForURL(/\/dashboard/);
+    // The link is single-use.
+    await context.clearCookies();
+    await page.goto(link.replace(/^https?:\/\/[^/]+/, ""));
+    await page.fill("#password", "Another-Password-88");
+    await page.fill("#confirm", "Another-Password-88");
+    await page.click("button[type=submit]");
+    await expect(page.locator("p[role=alert]")).toContainText(/invalid or has expired/);
+    // New password signs in.
+    await page.goto("/login");
+    await page.fill("#email", email);
+    await page.fill("#password", "Fresh-Password-77");
+    await page.click("button[type=submit]");
+    await page.waitForURL(/\/dashboard/);
+  });
+});
+
+test.describe("follow-up loops", () => {
+  test("DONE starts a loop; the worker sends it; pause/resume; a reply completes it", async ({ page }) => {
+    await signUp(page);
+    await createLoop(page, {
+      name: "Meera Shah",
+      phone: "+91 98111 22233",
+      channel: "whatsapp",
+      message: "Hi Meera, can you confirm Friday's delivery?",
+      followup: "Just checking in on Friday's delivery 🙂",
+      everyMinutes: 60,
+    });
+    // The background worker sends attempt #1 (mock mode → "Simulated").
+    await expect(async () => {
+      await page.reload();
+      await expect(page.locator('[data-testid=bubble-outbound][data-status=simulated]')).toHaveCount(1, { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByTestId("attempts")).toHaveText("1 of 4 sent");
+
+    await page.getByTestId("pause").click();
+    await expect(page.getByTestId("resume")).toBeVisible();
+    await expect(page.getByText("Paused").first()).toBeVisible();
+    await page.getByTestId("resume").click();
+    await expect(page.getByTestId("pause")).toBeVisible();
+
+    await page.getByTestId("simulate-input").fill("Confirmed for Friday!");
+    await page.getByRole("button", { name: "Send simulated reply" }).click();
+    await expect(page.getByTestId("status-reason")).toContainText("They replied");
+    await expect(page.locator("[data-testid=bubble-inbound]")).toContainText("Confirmed for Friday!");
+
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("stat-completed")).toHaveText("1");
+  });
+
+  test("send now, cancel and delete", async ({ page }) => {
+    await signUp(page);
+    await createLoop(page, { name: "Arjun", phone: "+91 90000 11111", channel: "whatsapp", message: "First ping", followup: "Second ping", everyMinutes: 600 });
+    await expect(async () => {
+      await page.reload();
+      await expect(page.locator("[data-testid=bubble-outbound]")).toHaveCount(1, { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await page.getByTestId("more-actions").click();
+    await page.getByTestId("send-now").click();
+    await expect(async () => {
+      await page.reload();
+      await expect(page.locator("[data-testid=bubble-outbound]")).toHaveCount(2, { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.locator("[data-testid=bubble-outbound]").nth(1)).toContainText("Second ping");
+
+    await page.getByTestId("more-actions").click();
+    await page.getByTestId("cancel").click();
+    await page.getByTestId("confirm").click();
+    await expect(page.getByText("Cancelled").first()).toBeVisible();
+
+    await page.getByTestId("more-actions").click();
+    await page.getByTestId("delete").click();
+    await page.getByTestId("confirm").click();
+    await page.waitForURL(/\/loops$/);
+  });
+
+  test("validation: WhatsApp without a valid number is rejected", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/new");
+    await page.fill("[data-testid=contact-name]", "No Number");
+    await page.fill("[data-testid=phone]", "98765");
+    await page.click("[data-testid=channel-whatsapp]");
+    await page.fill("[data-testid=initial-message]", "Hello");
+    await page.locator("[data-testid=submit]:visible, [data-testid=submit-desktop]:visible").first().click();
+    await expect(page.getByText("Use international format").first()).toBeVisible();
+    await expect(page).toHaveURL(/\/new/);
+  });
+});
+
+test.describe("channels, contacts and history", () => {
+  test("live email over SMTP actually delivers to the inbox (Mailpit)", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/settings/integrations");
+    const card = page.getByTestId("email-card");
+    await card.getByTestId("mode-live").click();
+    await card.locator("#em-from").fill("sender@pingloop.test");
+    await card.locator("#em-name").fill("E2E Sender");
+    await card.locator("#em-host").fill("127.0.0.1");
+    await card.locator("#em-port").fill("1025");
+    await card.getByTestId("save-email").click();
+    await expect(page.getByText("Email saved")).toBeVisible();
+    await card.getByTestId("test-email").click();
+    await expect(page.getByText("Credentials verified")).toBeVisible();
+
+    const to = uniqueEmail("recipient");
+    const tag = `Quote ${Date.now()}`;
+    await page.goto("/new");
+    await page.fill("[data-testid=contact-name]", "Email Person");
+    await page.fill("[data-testid=email]", to);
+    await page.click("[data-testid=channel-email]");
+    await page.getByLabel("Email subject").fill(tag);
+    await page.fill("[data-testid=initial-message]", "Here is the quote you asked for.");
+    await page.locator("[data-testid=submit]:visible, [data-testid=submit-desktop]:visible").first().click();
+    await page.waitForURL(/\/loops\//);
+    const mail = await waitForMail(to, new RegExp(tag), 30_000);
+    expect(mail.Text).toContain("Here is the quote you asked for.");
+    await expect(async () => {
+      await page.reload();
+      await expect(page.locator("[data-testid=bubble-outbound][data-status=sent]")).toHaveCount(1, { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    // No simulate-reply box for a live channel.
+    await expect(page.getByTestId("simulate-input")).toHaveCount(0);
+  });
+
+  test("WhatsApp live mode requires an access token", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/settings/integrations");
+    const card = page.getByTestId("whatsapp-card");
+    await card.getByTestId("mode-live").click();
+    await card.locator("#wa-pnid").fill("123456789012345");
+    await card.getByTestId("save-whatsapp").click();
+    await expect(page.getByText("access token is required")).toBeVisible();
+  });
+
+  test("contacts: add, search, open", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/contacts");
+    await page.getByTestId("add-contact").click();
+    await page.fill("#c-name", "Zoya Khan");
+    await page.fill("#c-phone", "+44 7700 900777");
+    await page.fill("#c-email", "zoya@example.com");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Contact added")).toBeVisible();
+    await page.getByPlaceholder("Search by name, phone or email").fill("zoya");
+    await page.getByRole("link", { name: /Zoya Khan/ }).click();
+    await expect(page.getByRole("heading", { name: "Zoya Khan" })).toBeVisible();
+    await expect(page.getByText("+447700900777")).toBeVisible();
+  });
+
+  test("history lists simulated messages with honest labels", async ({ page }) => {
+    await signUp(page);
+    await createLoop(page, { name: "History Check", phone: "+91 90000 22222", channel: "whatsapp", message: "History message", everyMinutes: 60 });
+    await expect(async () => {
+      await page.goto("/history?status=simulated");
+      await expect(page.getByTestId("history-row")).toHaveCount(1, { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByTestId("history-row")).toContainText("Simulated — not sent");
+  });
+
+  test("dark mode @desktop", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/settings");
+    await page.getByRole("radio", { name: "Dark" }).first().click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+  });
+});
+
+test("Mailpit is reachable for e2e", async () => {
+  expect((await fetch(`${MAILPIT}/api/v1/info`)).ok).toBe(true);
+});

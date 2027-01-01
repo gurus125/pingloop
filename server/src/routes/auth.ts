@@ -4,8 +4,9 @@ import { authenticate, clearSessionCookie, setSessionCookie, bearerOrCookie } fr
 import * as auth from "../auth/service";
 import { deleteSession } from "../auth/sessions";
 import { getProfile } from "../data/misc";
+import { env } from "../env";
 
-const strict = { rateLimit: { max: 10, timeWindow: "1 minute" } };
+const strict = { rateLimit: { max: () => env.authRateLimit, timeWindow: "1 minute" } };
 const email = z.email("Enter a valid email address").max(254);
 const meta = (req: FastifyRequest) => ({ userAgent: req.headers["user-agent"] ?? null, ip: req.ip });
 
