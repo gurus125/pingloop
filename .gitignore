@@ -41,10 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# supabase local state
-supabase/.temp
-supabase/.branches
-
 # playwright
 /test-results
 /playwright-report
