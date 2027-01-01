@@ -145,6 +145,12 @@ All endpoints are JSON under `/api`. Authenticate with the `pl_session` cookie (
 | GET/POST | `/api/cron/tick` | Fallback scheduler (`Authorization: Bearer CRON_SECRET`) |
 | GET | `/api/health` | Database, Redis and queue health; `overdueTicks` reveals a stopped worker |
 
+### API stability
+The API is consumed by this web app and the Android shell, which are deployed together, so breaking changes are allowed but are called out in CHANGELOG.md. For third-party clients: fields are only added, never renamed or removed, within a minor version; a breaking change would ship under `/api/v2` with `/api` kept for at least 90 days.
+
+## Operations
+See [RUNBOOK.md](RUNBOOK.md) (deploy, rollback, backups, key rotation, alerting, incidents), [SECURITY.md](SECURITY.md), [docs/COMPLIANCE.md](docs/COMPLIANCE.md), [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md), [docs/EMAIL_DELIVERABILITY.md](docs/EMAIL_DELIVERABILITY.md), [docs/ANDROID.md](docs/ANDROID.md) and the architecture decisions in [docs/adr](docs/adr).
+
 ## Deploying the website (public URL)
 
 You need: PostgreSQL, Redis, one API process, one worker process, and the web app.
