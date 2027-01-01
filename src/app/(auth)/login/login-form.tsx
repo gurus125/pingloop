@@ -17,19 +17,83 @@ export function LoginForm({ next, initialError }: { next: string | null; initial
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(initialError);
   const [loading, setLoading] = useState(false);
+  // Two-factor step
+  const [mfaChallenge, setMfaChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const r = await apiJson("/api/auth/login", "POST", { email: email.trim(), password });
+    const r = await apiJson<{ mfaRequired?: boolean; mfaChallenge?: string }>("/api/auth/login", "POST", { email: email.trim(), password });
     if (!r.ok) {
       setError(r.data.error ?? "Could not sign in");
       setLoading(false);
       return;
     }
+    if (r.data.mfaRequired && r.data.mfaChallenge) {
+      setMfaChallenge(r.data.mfaChallenge);
+      setPassword("");
+      setLoading(false);
+      return;
+    }
     router.replace(safeNext);
     router.refresh();
+  }
+
+  async function onSubmitCode(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    const r = await apiJson("/api/auth/login/mfa", "POST", { mfaChallenge, ...(useRecovery ? { recoveryCode: code } : { code }) });
+    if (!r.ok) {
+      setError(r.data.error ?? "Could not verify the code");
+      setLoading(false);
+      if (r.status === 401 && /expired/.test(r.data.error ?? "")) setMfaChallenge(null);
+      return;
+    }
+    router.replace(safeNext);
+    router.refresh();
+  }
+
+  if (mfaChallenge) {
+    return (
+      <AuthCard title="Two-step verification" subtitle={useRecovery ? "Enter one of your recovery codes." : "Enter the 6-digit code from your authenticator app."}>
+        <form onSubmit={onSubmitCode} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="code">{useRecovery ? "Recovery code" : "Authentication code"}</Label>
+            <Input
+              id="code"
+              inputMode={useRecovery ? "text" : "numeric"}
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              maxLength={useRecovery ? 20 : 6}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="h-11 text-center font-mono text-lg tracking-[0.3em]"
+              data-testid="mfa-code"
+            />
+          </div>
+          <FormError message={error} />
+          <Button type="submit" className="h-11 w-full text-[15px]" disabled={loading}>
+            {loading && <Loader2 className="animate-spin" />} Verify
+          </Button>
+          <button
+            type="button"
+            onClick={() => {
+              setUseRecovery((v) => !v);
+              setCode("");
+              setError(null);
+            }}
+            className="w-full text-center text-xs text-muted-foreground hover:text-foreground"
+          >
+            {useRecovery ? "Use an authenticator code instead" : "Lost your device? Use a recovery code"}
+          </button>
+        </form>
+      </AuthCard>
+    );
   }
 
   return (

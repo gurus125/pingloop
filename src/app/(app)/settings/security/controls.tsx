@@ -96,6 +96,109 @@ export function Sessions({ items }: { items: SessionRow[] }) {
   );
 }
 
+export function TwoFactor({ enabled, recoveryCodesLeft }: { enabled: boolean; recoveryCodesLeft: number }) {
+  const router = useRouter();
+  const [setup, setSetup] = useState<{ secret: string; qrSvg: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function start() {
+    setBusy(true);
+    const r = await apiJson<{ secret: string; qrSvg: string }>("/api/auth/mfa/setup");
+    setBusy(false);
+    if (!r.ok) return toast.error(r.data.error ?? "Could not start setup");
+    setSetup(r.data);
+  }
+  async function enable(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const r = await apiJson<{ recoveryCodes: string[] }>("/api/auth/mfa/enable", "POST", { code });
+    setBusy(false);
+    if (!r.ok) return toast.error(r.data.error ?? "Code not accepted");
+    setCodes(r.data.recoveryCodes);
+    setSetup(null);
+    setCode("");
+    toast.success("Two-factor authentication is on");
+  }
+  async function disable(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const r = await apiJson("/api/auth/mfa/disable", "POST", { password, code });
+    setBusy(false);
+    if (!r.ok) return toast.error(r.data.error ?? "Could not turn off 2FA");
+    toast.success("Two-factor authentication turned off");
+    setPassword("");
+    setCode("");
+    router.refresh();
+  }
+
+  return (
+    <section className="rounded-2xl border bg-card p-4" data-testid="mfa-card">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <h2 className="font-medium">Two-factor authentication</h2>
+          <p className="text-xs text-muted-foreground">Require a code from an authenticator app when signing in.</p>
+        </div>
+        <span className={enabled || codes ? "rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-semibold text-success" : "rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"}>
+          {enabled || codes ? "On" : "Off"}
+        </span>
+      </div>
+      {codes ? (
+        <div className="space-y-2 rounded-xl border border-warning/40 bg-warning/5 p-3" data-testid="recovery-codes">
+          <p className="text-sm font-medium">Save these recovery codes somewhere safe. Each works once if you lose your phone.</p>
+          <div className="grid grid-cols-2 gap-1 font-mono text-sm">
+            {codes.map((c) => (
+              <span key={c}>{c}</span>
+            ))}
+          </div>
+          <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => navigator.clipboard?.writeText(codes.join("\n"))}>
+            Copy codes
+          </Button>
+          <Button type="button" size="sm" className="ml-2 h-8" onClick={() => (setCodes(null), router.refresh())}>
+            I&apos;ve saved them
+          </Button>
+        </div>
+      ) : enabled ? (
+        <form onSubmit={disable} className="space-y-2">
+          <p className="text-xs text-muted-foreground">{recoveryCodesLeft} recovery code{recoveryCodesLeft === 1 ? "" : "s"} left.</p>
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <Input type="password" required placeholder="Password" aria-label="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-9" />
+            <Input required placeholder="Code or recovery code" aria-label="Authentication code" value={code} onChange={(e) => setCode(e.target.value)} className="h-9" />
+            <Button type="submit" variant="outline" className="h-9" disabled={busy}>
+              {busy && <Loader2 className="animate-spin" />} Turn off
+            </Button>
+          </div>
+        </form>
+      ) : setup ? (
+        <form onSubmit={enable} className="space-y-3">
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+            {/* Server-generated SVG (qrcode library) of our own otpauth:// URI */}
+            <div className="size-44 shrink-0 rounded-xl bg-white p-2" aria-label="QR code for your authenticator app" role="img" dangerouslySetInnerHTML={{ __html: setup.qrSvg }} />
+            <div className="space-y-2 text-sm">
+              <p>Scan with Google Authenticator, 1Password, Authy or similar. Or enter this key manually:</p>
+              <code className="block rounded-lg border bg-muted/50 px-2 py-1.5 font-mono text-xs break-all" data-testid="mfa-secret">
+                {setup.secret}
+              </code>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Input inputMode="numeric" autoComplete="one-time-code" required maxLength={6} placeholder="6-digit code" aria-label="Code from your app" value={code} onChange={(e) => setCode(e.target.value)} className="h-9 font-mono" data-testid="mfa-enable-code" />
+            <Button type="submit" className="h-9" disabled={busy}>
+              {busy && <Loader2 className="animate-spin" />} Turn on
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <Button type="button" className="h-9" onClick={start} disabled={busy} data-testid="mfa-setup">
+          {busy && <Loader2 className="animate-spin" />} Set up two-factor authentication
+        </Button>
+      )}
+    </section>
+  );
+}
+
 export function ChangeEmail({ current }: { current: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

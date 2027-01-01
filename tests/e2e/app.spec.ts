@@ -9,7 +9,7 @@ test.describe("authentication", () => {
 
   test("sign up, sign out, wrong password, sign in", async ({ page }) => {
     const email = await signUp(page);
-    await expect(page.getByText("Nothing to chase yet")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nothing to chase yet" })).toBeVisible();
     await page.goto("/settings");
     await page.getByTestId("sign-out").click();
     await page.waitForURL(/\/login/);
@@ -308,6 +308,28 @@ test.describe("escalation & outgoing webhooks", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+test.describe("two-factor authentication", () => {
+  test("set up 2FA, then sign in with a code from the authenticator", async ({ page, context }) => {
+    const { totpAt, currentStep } = await import("../../server/src/auth/totp");
+    const email = await signUp(page);
+    await page.goto("/settings/security");
+    await page.getByTestId("mfa-setup").click();
+    const secret = (await page.getByTestId("mfa-secret").textContent())!.trim();
+    await page.getByTestId("mfa-enable-code").fill(totpAt(secret, currentStep()));
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await expect(page.getByTestId("recovery-codes")).toBeVisible();
+    await context.clearCookies();
+    await page.goto("/login");
+    await page.fill("#email", email);
+    await page.fill("#password", PASSWORD);
+    await page.click("button[type=submit]");
+    await expect(page.getByText("Two-step verification")).toBeVisible();
+    await page.getByTestId("mfa-code").fill(totpAt(secret, currentStep() + 1));
+    await page.getByRole("button", { name: "Verify" }).click();
+    await page.waitForURL(/\/dashboard/);
   });
 });
 

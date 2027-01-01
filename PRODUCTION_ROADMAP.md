@@ -38,7 +38,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] SEC-15 P0: Per-user rate limits on creating loops and on test sends (spam prevention).
 - [x] SEC-16 P0: Daily send cap and max active loops per user (configurable).
 - [x] SEC-17 P1: Require a verified email before switching any channel to Live.
-- [ ] SEC-18 P2: Two-factor authentication (TOTP) with recovery codes.
+- [x] SEC-18 P2: Two-factor authentication (TOTP) with recovery codes.
 - [x] SEC-19 P0: Stricter CSRF: also check `Sec-Fetch-Site`; reject cross-site cookie writes that lack an Origin.
 - [x] SEC-20 P1: `__Host-` cookie prefix in production.
 

@@ -5,6 +5,7 @@ import { sendSystemMail, layout } from "../mailer";
 import { hashPassword, verifyPassword, passwordProblem, DUMMY_HASH } from "./password";
 import { randomToken, sha256 } from "./tokens";
 import { isBreachedPassword } from "./breach";
+import { mfaEnabled, createMfaChallenge, readMfaChallenge, verifySecondFactor } from "./mfa";
 
 async function assertPasswordOk(password: string, email: string | undefined, field = "password") {
   const problem = passwordProblem(password, email);
@@ -72,8 +73,31 @@ export async function login(input: { email: string; password: string }, meta: Me
     throw new HttpError(401, "That email and password don't match.");
   }
   if (u.failed_logins || u.locked_until) await sql`update users set failed_logins = 0, locked_until = null where id = ${u.id}`;
+  const user = { id: u.id, email: u.email, email_verified_at: u.email_verified_at, created_at: u.created_at };
+  // Two-factor: the password step only yields a short-lived challenge, not a session.
+  if (await mfaEnabled(u.id)) return { user, session: null, mfaChallenge: createMfaChallenge(u.id) };
   const session = await createSession(u.id, meta);
-  return { user: { id: u.id, email: u.email, email_verified_at: u.email_verified_at, created_at: u.created_at }, session };
+  return { user, session, mfaChallenge: null };
+}
+
+/** Second login step: exchange a valid challenge + code for a session. Failed codes count toward lockout. */
+export async function completeMfaLogin(challenge: string, input: { code?: string; recoveryCode?: string }, meta: Meta) {
+  const userId = readMfaChallenge(challenge);
+  if (!userId) throw new HttpError(401, "Your sign-in expired. Enter your password again.");
+  const [u] = await sql<(AuthUser & { locked_until: Date | null; failed_logins: number })[]>`
+    select id, email, email_verified_at, created_at, locked_until, failed_logins from users where id = ${userId}`;
+  if (!u) throw new HttpError(401, "Your sign-in expired. Enter your password again.");
+  if (u.locked_until && u.locked_until.getTime() > Date.now()) throw new HttpError(429, "Too many failed attempts. Try again in a few minutes.");
+  try {
+    const via = await verifySecondFactor(userId, input);
+    await sql`update users set failed_logins = 0, locked_until = null where id = ${userId}`;
+    const session = await createSession(userId, meta);
+    return { user: { id: u.id, email: u.email, email_verified_at: u.email_verified_at, created_at: u.created_at }, session, via };
+  } catch (e) {
+    const fails = u.failed_logins + 1;
+    await sql`update users set failed_logins = ${fails}, locked_until = ${fails >= MAX_FAILED_LOGINS ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null} where id = ${userId}`;
+    throw e;
+  }
 }
 
 async function issueToken(userId: string, purpose: "password_reset" | "email_verify", ttlMs: number) {

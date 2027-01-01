@@ -3,12 +3,16 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { api, requireUser } from "@/lib/api";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
-import { Sessions, DataControls, ChangeEmail, type SessionRow } from "./controls";
+import { Sessions, DataControls, ChangeEmail, TwoFactor, type SessionRow } from "./controls";
 
 export const metadata: Metadata = { title: "Security & data" };
 
 export default async function SecurityPage() {
-  const [{ items }, me] = await Promise.all([api<{ items: SessionRow[] }>("/api/auth/sessions"), requireUser()]);
+  const [{ items }, me, mfa] = await Promise.all([
+    api<{ items: SessionRow[] }>("/api/auth/sessions"),
+    requireUser(),
+    api<{ enabled: boolean; recoveryCodesLeft: number }>("/api/auth/mfa"),
+  ]);
   return (
     <PageContainer className="max-w-2xl">
       <Link href="/settings" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -17,6 +21,7 @@ export default async function SecurityPage() {
       <PageHeader title="Security & data" />
       <div className="space-y-6">
         <Sessions items={items.map((s) => ({ ...s, last_used_at: new Date(s.last_used_at).toISOString(), created_at: new Date(s.created_at).toISOString() }))} />
+        <TwoFactor enabled={mfa.enabled} recoveryCodesLeft={mfa.recoveryCodesLeft} />
         <ChangeEmail current={me.user.email} />
         <DataControls />
       </div>

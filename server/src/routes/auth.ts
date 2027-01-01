@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { authenticate, clearSessionCookie, setSessionCookie, bearerOrCookie } from "../app";
 import * as auth from "../auth/service";
+import * as mfa from "../auth/mfa";
 import { deleteSession, getSession } from "../auth/sessions";
 import { getProfile } from "../data/misc";
 import { env } from "../env";
@@ -36,11 +37,51 @@ export default async function authRoutes(app: FastifyInstance) {
       await audit(u?.id ?? null, "login_failed", req, { email: b.email.trim().toLowerCase().slice(0, 254) });
       throw e;
     }
-    const { user, session } = result;
+    const { user, session, mfaChallenge } = result;
+    if (!session) {
+      await audit(user.id, "login_password_ok_mfa_pending", req);
+      return { mfaRequired: true, mfaChallenge };
+    }
     await audit(user.id, "login", req);
     auth.notifyIfNewDevice(user.id, session.sessionId, meta(req)).catch(() => {});
     setSessionCookie(reply, session.token, session.expiresAt);
     return { user, expiresAt: session.expiresAt, ...(b.returnToken ? { token: session.token } : {}) };
+  });
+
+  // ---- Two-factor authentication ------------------------------------------------
+  app.post("/login/mfa", { config: strict }, async (req, reply) => {
+    const b = z
+      .object({ mfaChallenge: z.string().min(10).max(500), code: z.string().max(12).optional(), recoveryCode: z.string().max(20).optional(), returnToken: z.boolean().optional() })
+      .parse(req.body);
+    const { user, session, via } = await auth.completeMfaLogin(b.mfaChallenge, { code: b.code, recoveryCode: b.recoveryCode }, meta(req));
+    await audit(user.id, via === "recovery" ? "login_recovery_code" : "login", req);
+    auth.notifyIfNewDevice(user.id, session.sessionId, meta(req)).catch(() => {});
+    setSessionCookie(reply, session.token, session.expiresAt);
+    return { user, expiresAt: session.expiresAt, ...(b.returnToken ? { token: session.token } : {}) };
+  });
+
+  app.get("/mfa", { preHandler: authenticate }, async (req) => ({
+    enabled: await mfa.mfaEnabled(req.auth!.user.id),
+    recoveryCodesLeft: await mfa.remainingRecoveryCodes(req.auth!.user.id),
+  }));
+
+  app.post("/mfa/setup", { preHandler: authenticate, config: strict }, async (req) => {
+    const s = await mfa.startMfaSetup(req.auth!.user.id, req.auth!.user.email);
+    return { secret: s.secret, otpauthUri: s.uri, qrSvg: s.qrSvg };
+  });
+
+  app.post("/mfa/enable", { preHandler: authenticate, config: strict }, async (req) => {
+    const b = z.object({ code: z.string().min(6).max(8) }).parse(req.body);
+    const recoveryCodes = await mfa.confirmMfaSetup(req.auth!.user.id, b.code);
+    await audit(req.auth!.user.id, "mfa_enabled", req);
+    return { ok: true, recoveryCodes };
+  });
+
+  app.post("/mfa/disable", { preHandler: authenticate, config: strict }, async (req) => {
+    const b = z.object({ password: z.string().min(1).max(200), code: z.string().min(6).max(20) }).parse(req.body);
+    await mfa.disableMfa(req.auth!.user.id, b.password, b.code);
+    await audit(req.auth!.user.id, "mfa_disabled", req);
+    return { ok: true };
   });
 
   app.post("/logout", async (req, reply) => {
