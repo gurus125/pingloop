@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { sessionCookieName } from "@shared/cookie";
 
 // 1) Auth gate: the API validates sessions; here we only route signed-out users to /login
 //    and signed-in users away from the auth screens. An expired cookie is caught by the API
 //    (401) → /auth/signout clears it.
 // 2) Content-Security-Policy with a per-request nonce (scripts must carry it).
-const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME ?? "pl_session";
+const SESSION_COOKIE = sessionCookieName();
 const PUBLIC = ["/", "/auth/signout", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/offline", "/privacy", "/terms", "/unsubscribe"];
 
 function csp(nonce: string) {

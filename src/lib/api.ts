@@ -3,9 +3,10 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { Profile } from "@shared/types";
+import { sessionCookieName } from "@shared/cookie";
 
 const BACKEND = (process.env.BACKEND_URL ?? "http://127.0.0.1:4000").replace(/\/$/, "");
-const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME ?? "pl_session";
+const SESSION_COOKIE = sessionCookieName();
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /** JSON reviver: ISO timestamps → Date, so server components work with real dates. */

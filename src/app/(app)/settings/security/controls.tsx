@@ -96,6 +96,43 @@ export function Sessions({ items }: { items: SessionRow[] }) {
   );
 }
 
+export function ChangeEmail({ current }: { current: string }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const r = await apiJson("/api/auth/change-email", "POST", { email, password });
+    setBusy(false);
+    if (!r.ok) return toast.error(r.data.error ?? "Could not start the change");
+    setSentTo(email);
+    setPassword("");
+  }
+  return (
+    <section className="rounded-2xl border bg-card p-4">
+      <h2 className="font-medium">Sign-in email</h2>
+      <p className="mb-3 text-xs text-muted-foreground">
+        Currently <b className="font-medium text-foreground">{current}</b>. The change takes effect once you confirm the new address.
+      </p>
+      {sentTo ? (
+        <p className="rounded-xl bg-muted px-3 py-2 text-sm" data-testid="email-change-sent">
+          Check {sentTo} for a confirmation link.
+        </p>
+      ) : (
+        <form onSubmit={submit} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+          <Input type="email" required placeholder="New email" aria-label="New email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-9" />
+          <Input type="password" required placeholder="Current password" aria-label="Current password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-9" />
+          <Button type="submit" className="h-9" disabled={busy}>
+            {busy && <Loader2 className="animate-spin" />} Change
+          </Button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export function DataControls() {
   const [password, setPassword] = useState("");
   const [deleting, setDeleting] = useState(false);

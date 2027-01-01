@@ -119,7 +119,30 @@ export async function resetPassword(token: string, password: string, meta: Meta)
                              email_verified_at = coalesce(email_verified_at, now())
              where id = ${userId}`;
   await deleteUserSessions(userId); // sign out everywhere
+  await securityEmail(userId, "Your PingLoop password was reset", "Your PingLoop password was reset using an email link. All devices were signed out.");
   return createSession(userId, meta);
+}
+
+async function securityEmail(userId: string, subject: string, body: string) {
+  const [u] = await sql<{ email: string }[]>`select email from users where id = ${userId}`;
+  if (!u) return;
+  await sendSystemMail({
+    to: u.email,
+    subject,
+    text: `${body}\n\nIf this wasn't you, reset your password now: ${env.appUrl}/forgot-password`,
+    html: layout(subject, `${body}<br><br>If this wasn't you, reset your password immediately.`, { label: "Reset password", url: `${env.appUrl}/forgot-password` }),
+  }).catch((e) => console.error("[auth] security email failed:", e.message));
+}
+
+/** Email the user when they sign in from a browser/device we haven't seen in 90 days. */
+export async function notifyIfNewDevice(userId: string, sessionId: string, meta: Meta) {
+  if (!meta.userAgent) return;
+  const [seen] = await sql`
+    select 1 from sessions where user_id = ${userId} and id <> ${sessionId} and user_agent = ${meta.userAgent.slice(0, 300)}
+     and last_used_at > now() - interval '90 days' limit 1`;
+  const [first] = await sql<{ n: number }[]>`select count(*)::int as n from sessions where user_id = ${userId}`;
+  if (seen || first.n <= 1) return; // known device, or the very first session
+  await securityEmail(userId, "New sign-in to PingLoop", `Your account was just signed in to from a new device (${meta.userAgent.slice(0, 120)}${meta.ip ? `, IP ${meta.ip}` : ""}).`);
 }
 
 export async function changePassword(userId: string, sessionId: string, current: string, next: string) {
@@ -129,6 +152,45 @@ export async function changePassword(userId: string, sessionId: string, current:
   if (problem) throw new HttpError(422, problem, { field: "newPassword" });
   await sql`update users set password_hash = ${await hashPassword(next)}, password_changed_at = now() where id = ${userId}`;
   await deleteUserSessions(userId, sessionId); // keep this device signed in
+  await securityEmail(userId, "Your PingLoop password was changed", "The password for your PingLoop account was just changed. Other devices were signed out.");
+}
+
+/** Start an email change: confirm with the current password, verify the new address by link. */
+export async function requestEmailChange(userId: string, password: string, newEmailRaw: string) {
+  const newEmail = normEmail(newEmailRaw);
+  const [u] = await sql<{ email: string; password_hash: string }[]>`select email, password_hash from users where id = ${userId}`;
+  if (!u || !(await verifyPassword(password, u.password_hash))) throw new HttpError(401, "Password is incorrect.", { field: "password" });
+  if (newEmail === u.email) throw new HttpError(422, "That's already your email address.", { field: "email" });
+  const [taken] = await sql`select 1 from users where email = ${newEmail}`;
+  if (taken) throw new HttpError(409, "Another account already uses that email.", { field: "email" });
+  const token = randomToken(32);
+  await sql`update auth_tokens set used_at = now() where user_id = ${userId} and purpose = 'email_change' and used_at is null`;
+  await sql`insert into auth_tokens (user_id, purpose, token_hash, expires_at, new_email)
+            values (${userId}, 'email_change', ${sha256(token)}, ${new Date(Date.now() + VERIFY_TTL_HOURS * 3600_000)}, ${newEmail})`;
+  const url = `${env.appUrl}/verify-email?token=${encodeURIComponent(token)}&change=1`;
+  await sendSystemMail({
+    to: newEmail,
+    subject: "Confirm your new PingLoop email",
+    text: `Confirm that you want to use this address for your PingLoop account:\n${url}`,
+    html: layout("Confirm your new email", "Confirm that you want to use this address for your PingLoop account.", { label: "Confirm new email", url }),
+  });
+  await securityEmail(userId, "Email change requested", `Someone asked to change your PingLoop sign-in email to ${newEmail}. It only takes effect once the new address is confirmed.`);
+}
+
+export async function confirmEmailChange(token: string) {
+  if (!token || token.length > 200) throw new HttpError(400, "This confirmation link is invalid or has expired.");
+  const [row] = await sql<{ user_id: string; new_email: string }[]>`
+    update auth_tokens set used_at = now()
+     where token_hash = ${sha256(token)} and purpose = 'email_change' and used_at is null and expires_at > now()
+    returning user_id, new_email`;
+  if (!row) throw new HttpError(400, "This confirmation link is invalid or has expired.");
+  try {
+    await sql`update users set email = ${row.new_email}, email_verified_at = now() where id = ${row.user_id}`;
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") throw new HttpError(409, "Another account already uses that email.");
+    throw e;
+  }
+  return row.user_id;
 }
 
 export async function sendVerificationEmail(user: Pick<AuthUser, "id" | "email" | "email_verified_at">) {

@@ -3,6 +3,7 @@ import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { buildApp } from "@server/app";
 import { sql, closeSql } from "@server/db";
 import { outbox } from "@server/mailer";
+import { sessionCookieName } from "@shared/cookie";
 
 let app: FastifyInstance;
 const emails: string[] = [];
@@ -12,6 +13,7 @@ const newEmail = () => {
   return e;
 };
 const PW = "Correct-Horse-9";
+const newEmail_ = () => newEmail();
 
 function cookieFrom(res: LightMyRequestResponse): string {
   const c = res.cookies.find((x) => x.name === "pl_session");
@@ -154,6 +156,49 @@ describe("password reset & change", () => {
     expect(ok.statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie } })).statusCode).toBe(200); // this device stays in
     expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: "Changed-Pass-3" }, remoteAddress: "10.3.0.1" })).statusCode).toBe(200);
+  });
+});
+
+describe("email change and security emails", () => {
+  it("changes the sign-in email only after the new address is confirmed", async () => {
+    const { email, cookie } = await register();
+    const newEmail = newEmail_();
+    const bad = await app.inject({ method: "POST", url: "/api/auth/change-email", headers: { cookie }, payload: { email: newEmail, password: "wrong-pass-1" } });
+    expect(bad.statusCode).toBe(401);
+    const before = outbox.length;
+    const res = await app.inject({ method: "POST", url: "/api/auth/change-email", headers: { cookie }, payload: { email: newEmail, password: PW }, remoteAddress: "10.4.0.1" });
+    expect(res.statusCode).toBe(200);
+    const sent = outbox.slice(before);
+    const confirm = sent.find((m) => m.to === newEmail)!;
+    expect(sent.some((m) => m.to === email && /Email change requested/.test(m.subject))).toBe(true); // heads-up to the old address
+    // Not changed yet
+    expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: newEmail, password: PW }, remoteAddress: "10.4.0.2" })).statusCode).toBe(401);
+    const token = decodeURIComponent(confirm.text.match(/token=([^&\s]+)/)![1]);
+    expect((await app.inject({ method: "POST", url: "/api/auth/verify-email", payload: { token, change: true }, remoteAddress: "10.4.0.3" })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: newEmail, password: PW }, remoteAddress: "10.4.0.4" })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: PW }, remoteAddress: "10.4.0.5" })).statusCode).toBe(401);
+  });
+
+  it("emails on password change and on sign-in from a new device", async () => {
+    const { email, cookie } = await register();
+    let before = outbox.length;
+    await app.inject({ method: "POST", url: "/api/auth/change-password", headers: { cookie }, payload: { currentPassword: PW, newPassword: "Another-Good-Pass-5" } });
+    expect(outbox.slice(before).some((m) => m.to === email && /password was changed/.test(m.subject))).toBe(true);
+    before = outbox.length;
+    await app.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: "Another-Good-Pass-5" }, headers: { "user-agent": "Mozilla/5.0 (Brand New Phone)" }, remoteAddress: "10.4.1.1" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(outbox.slice(before).some((m) => m.to === email && /New sign-in/.test(m.subject))).toBe(true);
+    // Same device again → no second alert
+    before = outbox.length;
+    await app.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: "Another-Good-Pass-5" }, headers: { "user-agent": "Mozilla/5.0 (Brand New Phone)" }, remoteAddress: "10.4.1.2" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(outbox.slice(before).some((m) => m.to === email && /New sign-in/.test(m.subject))).toBe(false);
+  });
+
+  it("uses the __Host- cookie prefix over https", () => {
+    expect(sessionCookieName({ APP_URL: "https://app.example.com" })).toBe("__Host-pl_session");
+    expect(sessionCookieName({ APP_URL: "http://localhost:3000" })).toBe("pl_session");
+    expect(sessionCookieName({ APP_URL: "https://x", SESSION_COOKIE_NAME: "custom" })).toBe("custom");
   });
 });
 

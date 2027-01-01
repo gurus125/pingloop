@@ -38,6 +38,7 @@ export default async function authRoutes(app: FastifyInstance) {
     }
     const { user, session } = result;
     await audit(user.id, "login", req);
+    auth.notifyIfNewDevice(user.id, session.sessionId, meta(req)).catch(() => {});
     setSessionCookie(reply, session.token, session.expiresAt);
     return { user, expiresAt: session.expiresAt, ...(b.returnToken ? { token: session.token } : {}) };
   });
@@ -79,8 +80,18 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/verify-email", { config: strict }, async (req) => {
-    const b = z.object({ token: z.string().min(10).max(200) }).parse(req.body);
-    await auth.verifyEmail(b.token);
+    const b = z.object({ token: z.string().min(10).max(200), change: z.boolean().optional() }).parse(req.body);
+    if (b.change) {
+      const uid = await auth.confirmEmailChange(b.token);
+      await audit(uid, "email_changed", req);
+    } else await auth.verifyEmail(b.token);
+    return { ok: true };
+  });
+
+  app.post("/change-email", { preHandler: authenticate, config: strict }, async (req) => {
+    const b = z.object({ email, password: z.string().min(1).max(200) }).parse(req.body);
+    await auth.requestEmailChange(req.auth!.user.id, b.password, b.email);
+    await audit(req.auth!.user.id, "email_change_requested", req);
     return { ok: true };
   });
 

@@ -10,13 +10,15 @@ import { apiJson } from "@/lib/client-api";
 // Confirmation needs a tap (not automatic on page load) so email link scanners
 // can't consume the single-use token.
 export function VerifyEmail() {
-  const token = useSearchParams().get("token") ?? "";
+  const params = useSearchParams();
+  const token = params.get("token") ?? "";
+  const change = params.get("change") === "1";
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<string | null>(token ? null : "This link is incomplete.");
 
   async function confirm() {
     setState("busy");
-    const r = await apiJson("/api/auth/verify-email", "POST", { token });
+    const r = await apiJson("/api/auth/verify-email", "POST", { token, change });
     if (!r.ok) {
       setError(r.data.error ?? "Could not confirm your email");
       setState("idle");
@@ -26,7 +28,7 @@ export function VerifyEmail() {
   }
 
   return (
-    <AuthCard title={state === "done" ? "Email confirmed" : "Confirm your email"}>
+    <AuthCard title={state === "done" ? "Email confirmed" : change ? "Confirm your new email" : "Confirm your email"}>
       {state === "done" ? (
         <div className="flex flex-col items-center gap-3 py-4 text-center text-sm text-muted-foreground">
           <CheckCircle2 className="size-10 text-primary" />

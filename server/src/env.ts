@@ -1,3 +1,5 @@
+import { sessionCookieName } from "../../shared/cookie";
+
 // Centralised environment access. Works in Next.js (server) and the standalone worker.
 
 function read(name: string): string | undefined {
@@ -30,7 +32,7 @@ export const env = {
     return Math.max(1, Number(read("AUTH_RATE_LIMIT_PER_MIN") ?? 10));
   },
   get sessionCookie() {
-    return read("SESSION_COOKIE_NAME") ?? "pl_session";
+    return sessionCookieName(process.env);
   },
   get sessionDays() {
     return Number(read("SESSION_DAYS") ?? 30);
