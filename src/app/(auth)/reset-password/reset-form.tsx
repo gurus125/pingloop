@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/auth/password-input";
 import { Label } from "@/components/ui/label";
 import { AuthCard, FormError } from "@/components/auth/auth-card";
 import { apiJson } from "@/lib/client-api";
@@ -45,7 +46,7 @@ export function ResetForm() {
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="password">New password</Label>
-          <Input id="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-11" />
+          <PasswordInput id="password" autoComplete="new-password" required value={password} onChange={setPassword} className="h-11" showStrength />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="confirm">Confirm password</Label>

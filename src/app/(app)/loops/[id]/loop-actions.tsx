@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pause, Play, MoreVertical, Send, CheckCircle2, XCircle, Pencil, Trash2, Loader2 } from "lucide-react";
+import { Pause, Play, MoreVertical, Send, CheckCircle2, XCircle, Pencil, Trash2, Loader2, CopyPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -121,6 +121,9 @@ export function LoopActions({ followup: f }: Props) {
               <XCircle /> Cancel loop
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem onClick={() => router.push(`/new?from=${f.id}`)} data-testid="duplicate">
+            <CopyPlus /> Follow up again
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setConfirm("delete")} data-testid="delete">
             <Trash2 /> Delete

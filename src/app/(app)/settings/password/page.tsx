@@ -6,6 +6,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/auth/password-input";
 import { Label } from "@/components/ui/label";
 import { FormError } from "@/components/auth/auth-card";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
@@ -40,11 +41,11 @@ export default function ChangePasswordPage() {
       <form onSubmit={onSubmit} className="space-y-4 rounded-2xl border bg-card p-5">
         <div className="space-y-1.5">
           <Label htmlFor="cur">Current password</Label>
-          <Input id="cur" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+          <PasswordInput id="cur" autoComplete="current-password" required value={current} onChange={setCurrent} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="new">New password</Label>
-          <Input id="new" type="password" autoComplete="new-password" required minLength={8} value={next} onChange={(e) => setNext(e.target.value)} />
+          <PasswordInput id="new" autoComplete="new-password" required minLength={8} value={next} onChange={setNext} showStrength />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="conf">Confirm new password</Label>

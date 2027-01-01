@@ -27,7 +27,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] SEC-04 P0: Webhook replay protection: de-duplicate identical webhook deliveries (hash of body + signature).
 - [x] SEC-05 P0: SSRF guard: user-supplied SMTP hosts may not resolve to private, loopback or link-local addresses in production.
 - [ ] SEC-06 P1: Encryption-key rotation: key ID in the ciphertext (`v2`), plus `ENCRYPTION_KEY_PREVIOUS` for decrypt and a re-encrypt command.
-- [ ] SEC-07 P1: Active sessions: list devices and revoke one or all others (API + UI).
+- [x] SEC-07 P1: Active sessions: list devices and revoke one or all others (API + UI).
 - [ ] SEC-08 P2: Re-authentication (password prompt) before changing channel credentials.
 - [x] SEC-09 P0: Tight per-route body limits; reject oversized payloads early.
 - [x] SEC-10 P1: Security audit log (login, failed login, password change/reset, session revoke, integration change).
@@ -44,20 +44,20 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 
 ## 2. Follow-up engine (ENG)
 - [x] ENG-01 P0: Graceful worker shutdown: finish in-flight jobs, release leases.
-- [ ] ENG-02 P1: Quiet hours: never send inside the user's do-not-disturb window (their time zone); defer to the window's end.
-- [ ] ENG-03 P1: Optional business-days-only cadence (skip Saturday/Sunday).
+- [x] ENG-02 P1: Quiet hours: never send inside the user's do-not-disturb window (their time zone); defer to the window's end.
+- [x] ENG-03 P1: Optional business-days-only cadence (skip Saturday/Sunday).
 - [x] ENG-04 P0: Opt-out: a reply of STOP / UNSUBSCRIBE (and common variants) stops every loop to that contact and blocks future sends.
 - [x] ENG-05 P1: Suppression list per user (opted-out numbers, hard-bounced emails) enforced at send time.
 - [x] ENG-06 P1: `Idempotency-Key` on POST /followups so retried mobile requests can't create duplicates.
 - [ ] ENG-07 P1: Failed-job visibility: surface permanently failed jobs and their reasons.
 - [x] ENG-08 P0: Worker heartbeat in the DB; readiness reports a stale or missing worker.
-- [ ] ENG-09 P1: Message variables: `{{name}}`, `{{first_name}}` rendered per contact (with a preview).
+- [x] ENG-09 P1: Message variables: `{{name}}`, `{{first_name}}` rendered per contact (with a preview).
 - [ ] ENG-10 P2: Channel escalation (e.g. WhatsApp first, email after N attempts).
 - [ ] ENG-11 P1: Time-zone-correct deadline and start pickers, with the zone shown explicitly.
 - [ ] ENG-12 P1: Per-provider throughput limiter (BullMQ limiter) to respect WhatsApp tiers and SMTP limits.
 - [~] ENG-13 P1: Jitter on retries and sweeps to avoid a thundering herd.
 - [ ] ENG-14 P2: Bulk import (CSV of contacts and messages → loops).
-- [ ] ENG-15 P1: Duplicate / "follow up again" from any loop.
+- [x] ENG-15 P1: Duplicate / "follow up again" from any loop.
 
 ## 3. Database (DB)
 - [x] DB-01 P0: Statement and idle-in-transaction timeouts; pool sizing per process.
@@ -67,14 +67,14 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] DB-05 P0: Migration 002 for the new features (opt-outs, audit log, idempotency, heartbeat, quiet hours, templates).
 - [ ] DB-06 P2: Soft delete with undo for loops.
 - [ ] DB-07 P1: Demo seed script.
-- [ ] DB-08 P1: Cursor pagination for history and loop lists.
+- [x] DB-08 P1: Cursor pagination for history and loop lists.
 
 ## 4. API (API)
 - [x] API-01 P0: Request IDs (`x-request-id`) in every response and log line; consistent error envelope.
 - [ ] API-02 P1: OpenAPI document served at `/api/docs.json`.
 - [ ] API-03 P1: Document the API versioning and deprecation policy.
-- [ ] API-04 P1: Data export (GDPR): `GET /api/account/export` returns all of the user's data as JSON.
-- [ ] API-05 P1: CSV export of message history.
+- [x] API-04 P1: Data export (GDPR): `GET /api/account/export` returns all of the user's data as JSON.
+- [x] API-05 P1: CSV export of message history.
 - [ ] API-06 P2: Personal API tokens (scoped) for automations.
 - [x] API-07 P0: Validate IANA time zones server-side.
 - [ ] API-08 P2: Outgoing webhooks to the user's systems (loop completed, reply received).
@@ -84,11 +84,11 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 ## 5. Authentication and account (AUTH)
 - [x] AUTH-01 P1: "Verify your email" banner with resend.
 - [ ] AUTH-02 P1: Change email address with re-verification.
-- [ ] AUTH-03 P1: Delete-account UI (password-confirmed).
+- [x] AUTH-03 P1: Delete-account UI (password-confirmed).
 - [ ] AUTH-04 P2: Sign in with Google.
-- [ ] AUTH-05 P1: Password strength meter on signup, reset and change.
+- [x] AUTH-05 P1: Password strength meter on signup, reset and change.
 - [ ] AUTH-06 P1: Security emails: password changed, new sign-in.
-- [ ] AUTH-07 P1: Show password toggle on all password fields.
+- [x] AUTH-07 P1: Show password toggle on all password fields.
 - [ ] AUTH-08 P2: Magic-link sign-in.
 
 ## 6. WhatsApp (WA)
@@ -105,7 +105,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 ## 7. Email (EM)
 - [x] EM-01 P0: One-click unsubscribe (RFC 8058 `List-Unsubscribe` + `List-Unsubscribe-Post`) plus a footer link.
 - [x] EM-02 P0: Hard bounce / complaint → suppress the address and fail the loop with a clear reason.
-- [~] EM-03 P1: Per-user email signature.
+- [x] EM-03 P1: Per-user email signature.
 - [ ] EM-04 P2: IMAP polling for replies (no inbound provider needed).
 - [ ] EM-05 P1: SPF/DKIM/DMARC deliverability guide.
 - [ ] EM-06 P2: Gmail / Outlook OAuth sending.
@@ -114,21 +114,21 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 ## 8. Frontend and product (UI)
 - [x] UI-01 P0: Styled error boundaries (`error.tsx`, `global-error.tsx`) and a 404 page.
 - [x] UI-02 P0: Route loading skeletons (`loading.tsx`) for every app screen.
-- [ ] UI-03 P1: Onboarding checklist on the dashboard (verify email, connect a channel, first loop).
+- [x] UI-03 P1: Onboarding checklist on the dashboard (verify email, connect a channel, first loop).
 - [ ] UI-04 P1: Optimistic pause/resume with rollback on error.
-- [ ] UI-05 P1: Saved message templates (reuse in the composer).
-- [ ] UI-06 P1: Duplicate-loop action in the loop menu (uses ENG-15).
-- [ ] UI-07 P1: Unsaved-changes guard on the composer.
+- [x] UI-05 P1: Saved message templates (reuse in the composer).
+- [x] UI-06 P1: Duplicate-loop action in the loop menu (uses ENG-15).
+- [x] UI-07 P1: Unsaved-changes guard on the composer.
 - [ ] UI-08 P1: Desktop keyboard shortcuts (`n` = new, `/` = search, `g h` = home).
-- [ ] UI-09 P1: Replies inbox on the dashboard (latest replies across loops).
+- [x] UI-09 P1: Replies inbox on the dashboard (latest replies across loops).
 - [ ] UI-10 P2: Calendar view of scheduled sends.
 - [x] UI-11 P0: Privacy policy and terms pages (required by Meta app review and Play Store).
 - [ ] UI-12 P1: PWA offline page + service worker for installability.
-- [ ] UI-13 P1: Absolute timestamps on hover/long-press; show the time zone.
+- [x] UI-13 P1: Absolute timestamps on hover/long-press; show the time zone.
 - [ ] UI-14 P1: Pull-to-refresh on mobile lists.
-- [ ] UI-15 P1: "Load more" pagination on history and loops.
-- [ ] UI-16 P1: Quiet-hours and business-days settings UI.
-- [ ] UI-17 P1: Variable chips (`{{first_name}}`) in the composer with a live preview.
+- [x] UI-15 P1: "Load more" pagination on history and loops.
+- [x] UI-16 P1: Quiet-hours and business-days settings UI.
+- [x] UI-17 P1: Variable chips (`{{first_name}}`) in the composer with a live preview.
 
 ## 9. Accessibility and internationalisation (A11Y)
 - [ ] A11Y-01 P1: Automated axe checks in the e2e suite.

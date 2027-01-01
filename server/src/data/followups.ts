@@ -139,7 +139,8 @@ export async function applyFollowupAction(
         if (cur.status !== "active") throw new HttpError(409, "Only active follow-ups can be sent now");
         if (cur.attempts_made >= cur.max_attempts) throw new HttpError(409, "All attempts have already been sent");
         if (cur.deadline && cur.deadline.getTime() <= Date.now()) throw new HttpError(409, "The deadline has passed");
-        const [r] = await tx<Followup[]>`update followups set next_run_at = now(), lease_until = null where id = ${id} returning *`;
+        // Explicit "send now" overrides quiet hours / business days for this one attempt.
+        const [r] = await tx<Followup[]>`update followups set next_run_at = now(), lease_until = null, bypass_window_once = true where id = ${id} returning *`;
         return r;
       }
     }

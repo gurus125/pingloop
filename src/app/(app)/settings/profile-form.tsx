@@ -1,6 +1,9 @@
 "use client";
 import { useState } from "react";
 import { useClientValue } from "@/hooks/use-client-value";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { minutesToHHMM, hhmmToMinutes } from "@shared/send-window";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -23,13 +26,27 @@ export function ProfileForm({
   profile,
 }: {
   email: string | null;
-  profile: { fullName: string; timezone: string; defaultChannels: ("whatsapp" | "email")[]; defaultIntervalMinutes: number };
+  profile: {
+    fullName: string;
+    timezone: string;
+    defaultChannels: ("whatsapp" | "email")[];
+    defaultIntervalMinutes: number;
+    quietHoursStart: number | null;
+    quietHoursEnd: number | null;
+    businessDaysOnly: boolean;
+    emailSignature: string;
+  };
 }) {
   const router = useRouter();
   const [fullName, setFullName] = useState(profile.fullName);
   const [timezone, setTimezone] = useState(profile.timezone);
   const [channels, setChannels] = useState(profile.defaultChannels);
   const [interval, setInterval_] = useState(profile.defaultIntervalMinutes);
+  const [quietOn, setQuietOn] = useState(profile.quietHoursStart != null && profile.quietHoursEnd != null);
+  const [quietStart, setQuietStart] = useState(minutesToHHMM(profile.quietHoursStart) || "21:00");
+  const [quietEnd, setQuietEnd] = useState(minutesToHHMM(profile.quietHoursEnd) || "08:00");
+  const [businessDaysOnly, setBusinessDaysOnly] = useState(profile.businessDaysOnly);
+  const [signature, setSignature] = useState(profile.emailSignature);
   const [saving, setSaving] = useState(false);
   const deviceTz = useClientValue(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const zones = [...new Set([timezone, ...(deviceTz ? [deviceTz] : []), ...COMMON_TZ])];
@@ -40,7 +57,16 @@ export function ProfileForm({
     const res = await fetch("/api/profile", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName, timezone, defaultChannels: channels, defaultIntervalMinutes: interval }),
+      body: JSON.stringify({
+        fullName,
+        timezone,
+        defaultChannels: channels,
+        defaultIntervalMinutes: interval,
+        quietHoursStart: quietOn ? hhmmToMinutes(quietStart) : null,
+        quietHoursEnd: quietOn ? hhmmToMinutes(quietEnd) : null,
+        businessDaysOnly,
+        emailSignature: signature,
+      }),
     });
     setSaving(false);
     if (!res.ok) return toast.error("Could not save");
@@ -106,6 +132,33 @@ export function ProfileForm({
             </button>
           ))}
         </div>
+      </div>
+      <div className="space-y-3 rounded-xl border p-3">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label htmlFor="quiet">Quiet hours</Label>
+            <p className="text-xs text-muted-foreground">Messages due in this window wait until it ends (your time zone).</p>
+          </div>
+          <Switch id="quiet" checked={quietOn} onCheckedChange={setQuietOn} />
+        </div>
+        {quietOn && (
+          <div className="flex items-center gap-2 text-sm">
+            <Input type="time" aria-label="Quiet hours start" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} className="h-9 w-32" />
+            <span className="text-muted-foreground">to</span>
+            <Input type="time" aria-label="Quiet hours end" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} className="h-9 w-32" />
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-4 border-t pt-3">
+          <div>
+            <Label htmlFor="bizdays">Business days only</Label>
+            <p className="text-xs text-muted-foreground">Don&apos;t send on Saturdays or Sundays.</p>
+          </div>
+          <Switch id="bizdays" checked={businessDaysOnly} onCheckedChange={setBusinessDaysOnly} />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="sig">Email signature</Label>
+        <Textarea id="sig" rows={3} maxLength={1000} value={signature} onChange={(e) => setSignature(e.target.value)} placeholder={"Priya Sharma\nShipsmith · +91 98765 43210"} />
       </div>
       <Button type="submit" disabled={saving} className="h-9">
         {saving && <Loader2 className="animate-spin" />} Save changes

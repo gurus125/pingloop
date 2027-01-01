@@ -30,7 +30,12 @@ export function FollowupRow({ f, className }: { f: FollowupWithContact; classNam
         <p className="truncate text-sm text-muted-foreground">{f.initial_message}</p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <span className={cn("text-xs tabular-nums", open ? "text-foreground/80" : "text-muted-foreground")}>{when}</span>
+        <span
+          className={cn("text-xs tabular-nums", open ? "text-foreground/80" : "text-muted-foreground")}
+          title={(f.status === "active" && f.next_run_at ? f.next_run_at : (f.completed_at ?? f.updated_at)).toLocaleString()}
+        >
+          {when}
+        </span>
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] tabular-nums text-muted-foreground">
             {f.attempts_made}/{f.max_attempts}

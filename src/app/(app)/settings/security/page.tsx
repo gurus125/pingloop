@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { api } from "@/lib/api";
+import { PageContainer, PageHeader } from "@/components/app/app-shell";
+import { Sessions, DataControls, type SessionRow } from "./controls";
+
+export const metadata: Metadata = { title: "Security & data" };
+
+export default async function SecurityPage() {
+  const { items } = await api<{ items: SessionRow[] }>("/api/auth/sessions");
+  return (
+    <PageContainer className="max-w-2xl">
+      <Link href="/settings" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Settings
+      </Link>
+      <PageHeader title="Security & data" />
+      <div className="space-y-6">
+        <Sessions items={items.map((s) => ({ ...s, last_used_at: new Date(s.last_used_at).toISOString(), created_at: new Date(s.created_at).toISOString() }))} />
+        <DataControls />
+      </div>
+    </PageContainer>
+  );
+}

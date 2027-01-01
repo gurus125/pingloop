@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import { api, requireUser } from "@/lib/api";
-import type { ContactWithStats, IntegrationView } from "@shared/types";
+import type { ContactWithStats, IntegrationView, FollowupWithContact } from "@shared/types";
 import { Composer } from "./composer";
 
 export const metadata: Metadata = { title: "New follow-up" };
 
 export default async function NewPage({ searchParams }: PageProps<"/new">) {
-  const [{ profile }, sp, { items: contacts }, { integrations }] = await Promise.all([
+  const sp = await searchParams;
+  const from = typeof sp.from === "string" && /^[0-9a-f-]{36}$/i.test(sp.from) ? sp.from : null;
+  const [{ profile }, { items: contacts }, { integrations }, { items: templates }, source] = await Promise.all([
     requireUser(),
-    searchParams,
     api<{ items: ContactWithStats[] }>("/api/contacts"),
     api<{ integrations: IntegrationView[] }>("/api/integrations"),
+    api<{ items: { id: string; name: string; body: string }[] }>("/api/templates"),
+    from ? api<{ followup: FollowupWithContact } | null>(`/api/followups/${from}`, { allow404: true }) : Promise.resolve(null),
   ]);
+  const f = source?.followup;
   const mock = {
     whatsapp: (integrations.find((i) => i.type === "whatsapp")?.mode ?? "mock") === "mock",
     email: (integrations.find((i) => i.type === "email")?.mode ?? "mock") === "mock",
@@ -20,7 +24,22 @@ export default async function NewPage({ searchParams }: PageProps<"/new">) {
     <Composer
       contacts={contacts.map((c) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email }))}
       defaults={{ channels: profile.default_channels as ("whatsapp" | "email")[], intervalMinutes: profile.default_interval_minutes }}
-      initialContactId={typeof sp.contactId === "string" ? sp.contactId : undefined}
+      initialContactId={typeof sp.contactId === "string" ? sp.contactId : f?.contact_id}
+      templates={templates}
+      prefill={
+        f
+          ? {
+              channels: f.channels,
+              subject: f.subject,
+              message: f.initial_message,
+              followup: f.followup_message,
+              intervalMinutes: f.interval_minutes,
+              maxAttempts: f.max_attempts,
+              priority: f.priority,
+              stopOnReply: f.stop_on_reply,
+            }
+          : undefined
+      }
       mock={mock}
     />
   );

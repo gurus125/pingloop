@@ -3,7 +3,8 @@ import { z } from "zod";
 import { userId } from "../app";
 import { sql } from "../db";
 import { getQueue } from "../engine/queue";
-import { profileSchema } from "../validation";
+import { profileSchema, templateSchema } from "../validation";
+import { HttpError, parseId } from "../data/followups";
 import { getDashboardStats, getUpcoming, listFollowups } from "../data/followups";
 import { getProfile, listMessages, updateProfile } from "../data/misc";
 import { getIntegrations } from "../channels/integrations";
@@ -97,7 +98,10 @@ export default async function miscRoutes(app: FastifyInstance) {
         before: z.coerce.date().optional(),
       })
       .parse(req.query);
-    return { items: await listMessages(userId(req), p) };
+    const limit = p.limit ?? 100;
+    const items = await listMessages(userId(req), { ...p, limit });
+    // Cursor pagination: pass nextCursor back as ?before= to load older messages.
+    return { items, nextCursor: items.length === limit ? items[items.length - 1].created_at : null };
   });
 
   /** Everything the home screen needs in one round-trip. */
@@ -110,7 +114,20 @@ export default async function miscRoutes(app: FastifyInstance) {
       listFollowups(uid, "attention", { limit: 5 }),
       getIntegrations(uid),
     ]);
-    return { profile, stats, upcoming, attention, channelModes: channelModes(integrations) };
+    const recentReplies = await sql`
+      select m.id, m.followup_id, m.channel, m.body, m.is_mock, coalesce(m.sent_at, m.created_at) as at, c.name as contact_name
+        from messages m left join contacts c on c.id = m.contact_id
+       where m.user_id = ${uid} and m.direction = 'inbound' order by m.created_at desc limit 5`;
+    const [{ n: loopsEver }] = await sql<{ n: number }[]>`select count(*)::int as n from followups where user_id = ${uid}`;
+    return {
+      profile,
+      stats,
+      upcoming,
+      attention,
+      recentReplies,
+      channelModes: channelModes(integrations),
+      onboarding: { emailVerified: !!req.auth!.user.email_verified_at, hasLiveChannel: integrations.some((i) => i.mode === "live"), hasLoop: loopsEver > 0 },
+    };
   });
 
   app.get("/stats", async (req) => {
@@ -118,6 +135,70 @@ export default async function miscRoutes(app: FastifyInstance) {
     const profile = await getProfile(uid);
     const [stats, upcoming] = await Promise.all([getDashboardStats(uid, profile.timezone), getUpcoming(uid)]);
     return { stats, upcoming };
+  });
+
+  // ---- Data export (GDPR art. 15/20) --------------------------------------------
+  app.get("/account/export", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = userId(req);
+    const [user] = await sql`select id, email, email_verified_at, created_at from users where id = ${uid}`;
+    const data = {
+      exportedAt: new Date().toISOString(),
+      format: "pingloop-export-v1",
+      user,
+      profile: await getProfile(uid),
+      contacts: await sql`select * from contacts where user_id = ${uid} order by created_at`,
+      followups: await sql`select * from followups where user_id = ${uid} order by created_at`,
+      messages: await sql`select * from messages where user_id = ${uid} order by created_at`,
+      integrations: await sql`select type, mode, config, status, created_at, updated_at from integrations where user_id = ${uid}`, // secrets excluded
+      suppressions: await sql`select channel, address, reason, created_at from suppressions where user_id = ${uid}`,
+      templates: await sql`select name, body, created_at from message_templates where user_id = ${uid}`,
+      securityLog: await sql`select event, ip, user_agent, created_at from audit_log where user_id = ${uid} order by id desc limit 500`,
+    };
+    return reply
+      .header("content-disposition", `attachment; filename="pingloop-export-${new Date().toISOString().slice(0, 10)}.json"`)
+      .type("application/json")
+      .send(JSON.stringify(data, null, 2));
+  });
+
+  // ---- CSV export of message history --------------------------------------------
+  app.get("/messages/export.csv", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const rows = await sql<Record<string, unknown>[]>`
+      select m.created_at, m.sent_at, m.direction, m.channel, m.kind, m.attempt_no, c.name as contact, m.to_address, m.from_address,
+             m.subject, m.body, m.status, m.is_mock, m.provider, m.error_message, m.delivered_at, m.read_at
+        from messages m left join contacts c on c.id = m.contact_id
+       where m.user_id = ${userId(req)} order by m.created_at desc limit 50000`;
+    const cols = ["created_at", "sent_at", "direction", "channel", "kind", "attempt_no", "contact", "to_address", "from_address", "subject", "body", "status", "is_mock", "provider", "error_message", "delivered_at", "read_at"];
+    const cell = (v: unknown) => {
+      if (v == null) return "";
+      let s = v instanceof Date ? v.toISOString() : String(v);
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // neutralise spreadsheet formula injection
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const csv = [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\r\n");
+    return reply
+      .header("content-disposition", `attachment; filename="pingloop-messages-${new Date().toISOString().slice(0, 10)}.csv"`)
+      .type("text/csv; charset=utf-8")
+      .send("\ufeff" + csv);
+  });
+
+  // ---- Saved message templates ----------------------------------------------------
+  app.get("/templates", async (req) => ({
+    items: await sql`select id, name, body, updated_at from message_templates where user_id = ${userId(req)} order by name`,
+  }));
+  app.post("/templates", async (req, reply) => {
+    const v = templateSchema.parse(req.body);
+    try {
+      const [t] = await sql`insert into message_templates (user_id, name, body) values (${userId(req)}, ${v.name}, ${v.body}) returning id, name, body, updated_at`;
+      return reply.status(201).send({ template: t });
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") throw new HttpError(409, "You already have a template with that name");
+      throw e;
+    }
+  });
+  app.delete("/templates/:id", async (req) => {
+    const r = await sql`delete from message_templates where id = ${parseId(req.params)} and user_id = ${userId(req)} returning id`;
+    if (!r.length) throw new HttpError(404, "Not found");
+    return { ok: true };
   });
 
   app.get("/profile", async (req) => ({ profile: await getProfile(userId(req)), email: req.auth!.user.email }));

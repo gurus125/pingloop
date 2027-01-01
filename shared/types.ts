@@ -89,6 +89,10 @@ export interface Profile {
   timezone: string;
   default_channels: Channel[];
   default_interval_minutes: number;
+  quiet_hours_start: number | null;
+  quiet_hours_end: number | null;
+  business_days_only: boolean;
+  email_signature: string | null;
 }
 
 export interface ContactWithStats extends Contact {

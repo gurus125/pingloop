@@ -6,6 +6,7 @@ import { deleteSession, getSession } from "../auth/sessions";
 import { getProfile } from "../data/misc";
 import { env } from "../env";
 import { audit } from "../audit";
+import { HttpError } from "../data/followups";
 import { sql } from "../db";
 
 const strict = { rateLimit: { max: () => env.authRateLimit, timeWindow: "1 minute" } };
@@ -86,6 +87,29 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post("/resend-verification", { preHandler: authenticate, config: { rateLimit: { max: 3, timeWindow: "10 minutes" } } }, async (req) => {
     await auth.sendVerificationEmail(req.auth!.user);
     return { ok: true };
+  });
+
+  // ---- Active sessions (devices) ------------------------------------------------
+  app.get("/sessions", { preHandler: authenticate }, async (req) => {
+    const rows = await sql<{ id: string; user_agent: string | null; ip: string | null; created_at: Date; last_used_at: Date; expires_at: Date }[]>`
+      select id, user_agent, ip, created_at, last_used_at, expires_at from sessions
+       where user_id = ${req.auth!.user.id} and expires_at > now() order by last_used_at desc`;
+    return { items: rows.map((r) => ({ ...r, current: r.id === req.auth!.sessionId })) };
+  });
+
+  app.delete("/sessions/:id", { preHandler: authenticate }, async (req) => {
+    const id = String((req.params as { id: string }).id);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, "Not found");
+    const r = await sql`delete from sessions where id = ${id} and user_id = ${req.auth!.user.id} returning id`;
+    if (!r.length) throw new HttpError(404, "Not found");
+    await audit(req.auth!.user.id, "session_revoked", req, { sessionId: id });
+    return { ok: true };
+  });
+
+  app.post("/sessions/revoke-others", { preHandler: authenticate }, async (req) => {
+    const r = await sql`delete from sessions where user_id = ${req.auth!.user.id} and id <> ${req.auth!.sessionId} returning id`;
+    await audit(req.auth!.user.id, "sessions_revoked_others", req, { count: r.length });
+    return { ok: true, revoked: r.length };
   });
 
   app.delete("/account", { preHandler: authenticate, config: strict }, async (req, reply) => {

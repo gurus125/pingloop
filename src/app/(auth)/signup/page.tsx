@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/auth/password-input";
 import { Label } from "@/components/ui/label";
 import { apiJson } from "@/lib/client-api";
 import { AuthCard, FormError } from "@/components/auth/auth-card";
@@ -53,8 +54,8 @@ export default function SignupPage() {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="password">Password</Label>
-          <Input id="password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="h-11" />
-          <p className="text-xs text-muted-foreground">At least 8 characters.</p>
+          <PasswordInput id="password" autoComplete="new-password" required minLength={8} value={password} onChange={setPassword} className="h-11" showStrength />
+          {!password && <p className="text-xs text-muted-foreground">At least 8 characters.</p>}
         </div>
         <FormError message={error} />
         <Button type="submit" className="h-11 w-full text-[15px]" disabled={loading}>

@@ -99,27 +99,49 @@ export interface Profile {
   timezone: string;
   default_channels: string[];
   default_interval_minutes: number;
+  quiet_hours_start: number | null;
+  quiet_hours_end: number | null;
+  business_days_only: boolean;
+  email_signature: string | null;
 }
 
+const PROFILE_COLS = "id, full_name, timezone, default_channels, default_interval_minutes, quiet_hours_start, quiet_hours_end, business_days_only, email_signature";
+
 export async function getProfile(userId: string): Promise<Profile> {
-  const [p] = await sql<Profile[]>`select id, full_name, timezone, default_channels, default_interval_minutes from profiles where id = ${userId}`;
+  const [p] = await sql<Profile[]>`select ${sql.unsafe(PROFILE_COLS)} from profiles where id = ${userId}`;
   if (p) return p;
   const [created] = await sql<Profile[]>`
     insert into profiles (id) values (${userId}) on conflict (id) do update set id = excluded.id
-    returning id, full_name, timezone, default_channels, default_interval_minutes`;
+    returning ${sql.unsafe(PROFILE_COLS)}`;
   return created;
 }
 
 export async function updateProfile(
   userId: string,
-  v: { fullName?: string | null; timezone: string; defaultChannels?: string[]; defaultIntervalMinutes?: number },
+  v: {
+    fullName?: string | null;
+    timezone: string;
+    defaultChannels?: string[];
+    defaultIntervalMinutes?: number;
+    quietHoursStart?: number | null;
+    quietHoursEnd?: number | null;
+    businessDaysOnly?: boolean;
+    emailSignature?: string | null;
+  },
 ) {
-  await getProfile(userId);
+  const cur = await getProfile(userId);
+  const pick = <T,>(next: T | undefined, prev: T) => (next === undefined ? prev : next);
   const [p] = await sql<Profile[]>`
-    update profiles set full_name = ${v.fullName ?? null}, timezone = ${v.timezone},
-           default_channels = coalesce(${v.defaultChannels ?? null}::text[], default_channels),
-           default_interval_minutes = coalesce(${v.defaultIntervalMinutes ?? null}::int, default_interval_minutes)
+    update profiles set
+           full_name = ${v.fullName === undefined ? cur.full_name : v.fullName || null},
+           timezone = ${v.timezone},
+           default_channels = ${pick(v.defaultChannels, cur.default_channels)},
+           default_interval_minutes = ${pick(v.defaultIntervalMinutes, cur.default_interval_minutes)},
+           quiet_hours_start = ${pick(v.quietHoursStart, cur.quiet_hours_start)},
+           quiet_hours_end = ${pick(v.quietHoursEnd, cur.quiet_hours_end)},
+           business_days_only = ${pick(v.businessDaysOnly, cur.business_days_only)},
+           email_signature = ${v.emailSignature === undefined ? cur.email_signature : v.emailSignature?.trim() || null}
      where id = ${userId}
-    returning id, full_name, timezone, default_channels, default_interval_minutes`;
+    returning ${sql.unsafe(PROFILE_COLS)}`;
   return p;
 }

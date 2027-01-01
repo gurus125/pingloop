@@ -228,6 +228,40 @@ test.describe("compliance", () => {
   });
 });
 
+test.describe("product features", () => {
+  test("variables preview in the composer and 'follow up again' prefills a new loop", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/new");
+    await page.waitForLoadState("networkidle");
+    await page.fill("[data-testid=contact-name]", "Nisha Rao");
+    await page.fill("[data-testid=phone]", "+91 90000 33333");
+    await page.click("[data-testid=channel-whatsapp]");
+    await page.fill("[data-testid=initial-message]", "Hi ");
+    await page.click("[data-testid=var-first_name]");
+    await expect(page.getByTestId("variable-preview")).toContainText("Hi Nisha");
+    await page.locator("[data-testid=submit]:visible, [data-testid=submit-desktop]:visible").first().click();
+    await page.waitForURL(/\/loops\//);
+    await expect(async () => {
+      await page.reload();
+      await expect(page.locator("[data-testid=bubble-outbound]").first()).toContainText("Hi Nisha", { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await page.getByTestId("more-actions").click();
+    await page.getByTestId("duplicate").click();
+    await page.waitForURL(/\/new\?from=/);
+    await expect(page.getByTestId("contact-name")).toHaveValue("Nisha Rao");
+    await expect(page.getByTestId("initial-message")).toHaveValue("Hi {{first_name}}");
+  });
+
+  test("security page lists this device and offers data export", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/settings/security");
+    await expect(page.getByTestId("session-row")).toHaveCount(1);
+    await expect(page.getByText("This device")).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-json").click()]);
+    expect(download.suggestedFilename()).toMatch(/^pingloop-export-.*\.json$/);
+  });
+});
+
 test("Mailpit is reachable for e2e", async () => {
   expect((await fetch(`${MAILPIT}/api/v1/info`)).ok).toBe(true);
 });

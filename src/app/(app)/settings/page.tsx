@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Ban, ChevronRight, Plug } from "lucide-react";
+import { Ban, ChevronRight, Plug, ShieldCheck } from "lucide-react";
 import { api, requireUser } from "@/lib/api";
 import type { IntegrationView } from "@shared/types";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
@@ -52,6 +52,10 @@ export default async function SettingsPage() {
               timezone: profile.timezone,
               defaultChannels: profile.default_channels as ("whatsapp" | "email")[],
               defaultIntervalMinutes: profile.default_interval_minutes,
+              quietHoursStart: profile.quiet_hours_start,
+              quietHoursEnd: profile.quiet_hours_end,
+              businessDaysOnly: profile.business_days_only,
+              emailSignature: profile.email_signature ?? "",
             }}
           />
         </section>
@@ -63,6 +67,17 @@ export default async function SettingsPage() {
           </div>
           <ThemeToggle />
         </section>
+
+        <Link href="/settings/security" className="flex items-center gap-3 rounded-2xl border bg-card p-4 transition hover:bg-muted/40">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+            <ShieldCheck className="size-5" />
+          </span>
+          <span className="flex-1">
+            <span className="block font-medium">Security & data</span>
+            <span className="block text-xs text-muted-foreground">Signed-in devices, export your data, delete account</span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
 
         <section className="flex items-center justify-between rounded-2xl border bg-card p-4 sm:p-5">
           <div>

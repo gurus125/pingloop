@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -k -n api,worker,web -c green,yellow,cyan \"npm:dev:api\" \"npm:worker\" \"npm:dev:web\"",
+    "dev": "concurrently -k -n api,worker,web -c green,yellow,cyan \"npm:dev:api\" \"npm:dev:worker\" \"npm:dev:web\"",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -17,7 +17,8 @@
     "db:migrate": "tsx server/src/migrate.ts",
     "dev:api": "tsx watch server/src/index.ts",
     "start:api": "tsx server/src/index.ts",
-    "dev:web": "next dev -p 3000"
+    "dev:web": "next dev -p 3000",
+    "dev:worker": "tsx watch server/src/worker.ts"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

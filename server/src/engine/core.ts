@@ -24,6 +24,8 @@ import { resolveChannel } from "../channels/integrations";
 import { sendWhatsApp } from "../channels/whatsapp";
 import { sendEmail, messageIdHeader } from "../channels/email";
 import { SendError, type SendResult } from "../channels/types";
+import { renderVariables } from "../../../shared/template";
+import { hasWindow, isAllowed, nextAllowed, type SendWindow } from "../../../shared/send-window";
 import { findSuppression, suppressionMessage, suppress, stopLoopsForAddress, unsubscribeUrl, oneClickUnsubscribeUrl } from "./suppression";
 
 /** Rolling-24h cap on real (non-mock) outbound messages per user. 0 disables. */
@@ -64,7 +66,7 @@ export async function claimDueFollowups(limit = 50): Promise<Array<{ id: string;
 }
 
 export type ProcessResult =
-  | { outcome: "skipped"; reason: string }
+  | { outcome: "skipped"; reason: string; rescheduledTo?: Date }
   | { outcome: "expired"; reason: string }
   | { outcome: "sent"; attemptNo: number; messageIds: string[]; nextRunAt: Date };
 
@@ -99,12 +101,28 @@ export async function processFollowup(followupId: string, now: Date = new Date()
       return { outcome: "expired", reason } as ProcessResult;
     }
 
+    // Quiet hours / business days: defer (never past the deadline) instead of sending now.
+    const [p] = await tx<{ timezone: string; quiet_hours_start: number | null; quiet_hours_end: number | null; business_days_only: boolean }[]>`
+      select timezone, quiet_hours_start, quiet_hours_end, business_days_only from profiles where id = ${f.user_id}`;
+    const window: SendWindow = {
+      timezone: p?.timezone ?? "UTC",
+      quietStart: p?.quiet_hours_start ?? null,
+      quietEnd: p?.quiet_hours_end ?? null,
+      businessDaysOnly: p?.business_days_only ?? false,
+    };
+    const bypass = (f as Followup & { bypass_window_once?: boolean }).bypass_window_once;
+    if (!bypass && hasWindow(window) && !isAllowed(now, window)) {
+      let at = nextAllowed(now, window);
+      if (f.deadline && at.getTime() > f.deadline.getTime()) at = f.deadline;
+      await tx`update followups set next_run_at = ${at}, lease_until = null where id = ${f.id}`;
+      return { outcome: "skipped", reason: "outside_send_window", rescheduledTo: at } as ProcessResult;
+    }
+
     const [contact] = await tx<Contact[]>`select * from contacts where id = ${f.contact_id}`;
-    const body = bodyForAttempt(f.initial_message, f.followup_message, decision.attemptNo);
-    const subject =
-      decision.attemptNo === 1
-        ? f.subject || defaultSubject(f.initial_message)
-        : `Re: ${f.subject || defaultSubject(f.initial_message)}`;
+    const vars = { name: contact?.name ?? "" };
+    const body = renderVariables(bodyForAttempt(f.initial_message, f.followup_message, decision.attemptNo), vars);
+    const baseSubject = renderVariables(f.subject || defaultSubject(f.initial_message), vars);
+    const subject = decision.attemptNo === 1 ? baseSubject : `Re: ${baseSubject}`;
 
     const messageIds: string[] = [];
     for (const channel of f.channels as Channel[]) {
@@ -126,7 +144,7 @@ export async function processFollowup(followupId: string, now: Date = new Date()
     );
     await tx`update followups
                 set attempts_made = ${decision.attemptNo}, last_attempt_at = ${now},
-                    next_run_at = ${nextRunAt}, lease_until = null
+                    next_run_at = ${nextRunAt}, lease_until = null, bypass_window_once = false
               where id = ${f.id}`;
     return { outcome: "sent", attemptNo: decision.attemptNo, messageIds, nextRunAt } as ProcessResult;
   });
@@ -134,6 +152,9 @@ export async function processFollowup(followupId: string, now: Date = new Date()
   if (result.outcome === "sent") {
     for (const id of result.messageIds) await enqueueDeliver(id, 0);
     await enqueueTick(followupId, result.attemptNo, result.nextRunAt);
+  } else if (result.outcome === "skipped" && result.rescheduledTo) {
+    const [f] = await sql<{ attempts_made: number }[]>`select attempts_made from followups where id = ${followupId}`;
+    if (f) await enqueueTick(followupId, f.attempts_made, result.rescheduledTo);
   }
   return result;
 }

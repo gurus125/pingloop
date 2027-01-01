@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarClock, CheckCircle2, AlertTriangle, Repeat, XCircle, Layers, Plus, FlaskConical } from "lucide-react";
+import { ArrowRight, CalendarClock, CheckCircle2, AlertTriangle, Repeat, XCircle, Layers, Plus, FlaskConical, Circle, MessageSquareReply } from "lucide-react";
+import { ChannelIcon } from "@/components/app/badges";
+import { relative } from "@/lib/format";
 import { api, requireUser } from "@/lib/api";
 import type { ChannelModes, DashboardStats, FollowupWithContact } from "@shared/types";
 import { PageContainer } from "@/components/app/app-shell";
@@ -20,13 +22,21 @@ function greeting(tz: string) {
 
 export default async function DashboardPage() {
   const me = await requireUser();
-  const { profile, stats, upcoming, attention, channelModes } = await api<{
+  const { profile, stats, upcoming, attention, channelModes, recentReplies, onboarding } = await api<{
     stats: DashboardStats;
     upcoming: FollowupWithContact[];
     attention: FollowupWithContact[];
     channelModes: ChannelModes;
     profile: typeof me.profile;
+    recentReplies: { id: string; followup_id: string | null; channel: "whatsapp" | "email"; body: string; is_mock: boolean; at: Date; contact_name: string | null }[];
+    onboarding: { emailVerified: boolean; hasLiveChannel: boolean; hasLoop: boolean };
   }>("/api/dashboard");
+  const steps = [
+    { done: onboarding.emailVerified, label: "Confirm your email", hint: "Use the link we emailed you", href: "/settings" },
+    { done: onboarding.hasLiveChannel, label: "Connect WhatsApp or email", hint: "Until then, messages are simulated", href: "/settings/integrations" },
+    { done: onboarding.hasLoop, label: "Start your first loop", hint: "Write once, press DONE", href: "/new" },
+  ];
+  const showOnboarding = steps.some((s) => !s.done);
   const mockChannels = (["whatsapp", "email"] as const).filter((t) => channelModes[t] === "mock");
   const firstName = (profile.full_name ?? me.user.email ?? "").split(/[\s@]/)[0];
 
@@ -77,6 +87,30 @@ export default async function DashboardPage() {
         </Link>
       )}
 
+      {showOnboarding && (
+        <section className="mb-5 rounded-2xl border bg-card p-4" data-testid="onboarding">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Get set up</h2>
+            <span className="text-xs text-muted-foreground">
+              {steps.filter((s) => s.done).length} of {steps.length} done
+            </span>
+          </div>
+          <ol className="grid gap-2 sm:grid-cols-3">
+            {steps.map((st) => (
+              <li key={st.label}>
+                <Link href={st.href} className={cn("flex items-start gap-2.5 rounded-xl border p-3 transition hover:bg-muted/40", st.done && "opacity-60")}>
+                  {st.done ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+                  <span>
+                    <span className={cn("block text-sm font-medium", st.done && "line-through")}>{st.label}</span>
+                    <span className="block text-xs text-muted-foreground">{st.hint}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map((t) => (
           <Link key={t.label} href={t.href} className="group rounded-2xl border bg-card p-4 transition hover:border-foreground/15 hover:shadow-sm">
@@ -123,6 +157,30 @@ export default async function DashboardPage() {
           ) : (
             <div className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">
               All clear. Loops that hit their deadline or fail will show up here.
+            </div>
+          )}
+          {recentReplies.length > 0 && (
+            <div className="mt-6">
+              <h2 className="mb-3 flex items-center gap-1.5 text-sm font-semibold">
+                <MessageSquareReply className="size-4 text-primary" /> Latest replies
+              </h2>
+              <ListCard>
+                {recentReplies.map((r) => (
+                  <Link key={r.id} href={r.followup_id ? `/loops/${r.followup_id}` : "/history?direction=inbound"} className="flex items-start gap-3 px-4 py-3 hover:bg-muted/50" data-testid="recent-reply">
+                    <ChannelIcon channel={r.channel} className="mt-1 size-4" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-medium">{r.contact_name ?? "Unknown"}</span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground" title={r.at.toLocaleString()}>{relative(r.at)}</span>
+                      </div>
+                      <p className="line-clamp-2 text-sm text-muted-foreground">
+                        {r.is_mock && <span className="mr-1 text-warning">[simulated]</span>}
+                        {r.body}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </ListCard>
             </div>
           )}
           <div className="mt-6 grid grid-cols-3 gap-3 text-center">

@@ -11,6 +11,7 @@ import { SearchInput } from "@/components/app/search-input";
 import { AutoRefresh } from "@/components/app/auto-refresh";
 import { smartDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { LoadMore } from "./load-more";
 
 export const metadata: Metadata = { title: "Message history" };
 
@@ -28,9 +29,14 @@ export default async function HistoryPage({ searchParams }: PageProps<"/history"
   const sp = await searchParams;
   const get = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const current = { channel: get("channel"), status: get("status"), direction: get("direction") };
-  const qs = new URLSearchParams({ limit: "150" });
-  for (const [k, v] of Object.entries({ ...current, q: get("q") })) if (v) qs.set(k, v);
-  const [{ items }, { profile }] = await Promise.all([api<{ items: MessageWithContext[] }>(`/api/messages?${qs}`), requireUser()]);
+  const filterQs = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...current, q: get("q") })) if (v) filterQs.set(k, v);
+  const qs = new URLSearchParams(filterQs);
+  qs.set("limit", "100");
+  const [{ items, nextCursor }, { profile }] = await Promise.all([
+    api<{ items: MessageWithContext[]; nextCursor: Date | null }>(`/api/messages?${qs}`),
+    requireUser(),
+  ]);
   const activeIdx = FILTERS.findIndex((f) => {
     const p = f.params as Record<string, string>;
     return (p.channel ?? undefined) === current.channel && (p.status ?? undefined) === current.status && (p.direction ?? undefined) === current.direction;
@@ -81,7 +87,9 @@ export default async function HistoryPage({ searchParams }: PageProps<"/history"
                   {m.status === "failed" && m.error_message && <p className="mt-1 line-clamp-2 text-xs text-destructive">{m.error_message}</p>}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-                  <span className="text-[11px] text-muted-foreground tabular-nums">{smartDate(m.sent_at ?? m.created_at, profile.timezone)}</span>
+                  <span className="text-[11px] text-muted-foreground tabular-nums" title={(m.sent_at ?? m.created_at).toLocaleString()}>
+                    {smartDate(m.sent_at ?? m.created_at, profile.timezone)}
+                  </span>
                   <span className="inline-flex items-center gap-1 text-[11px]">
                     <MessageStatusIcon status={m.status} isMock={m.is_mock} channel={m.channel} />
                     {messageStatusLabel(m.status, m.channel, m.is_mock)}
@@ -106,6 +114,7 @@ export default async function HistoryPage({ searchParams }: PageProps<"/history"
           <p className="text-sm text-muted-foreground">No messages here yet.</p>
         </div>
       )}
+      <LoadMore initialCursor={nextCursor ? nextCursor.toISOString() : null} query={filterQs.toString()} tz={profile.timezone} />
     </PageContainer>
   );
 }

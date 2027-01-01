@@ -129,4 +129,13 @@ export const profileSchema = z.object({
   timezone: z.string().trim().max(64).refine(isValidTimeZone, "Unknown time zone"),
   defaultChannels: z.array(channelSchema).min(1).max(2).optional(),
   defaultIntervalMinutes: z.number().int().min(1).max(525600).optional(),
+  quietHoursStart: z.number().int().min(0).max(1439).nullable().optional(),
+  quietHoursEnd: z.number().int().min(0).max(1439).nullable().optional(),
+  businessDaysOnly: z.boolean().optional(),
+  emailSignature: z.string().max(1000).nullable().optional(),
+});
+
+export const templateSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  body: z.string().trim().min(1).max(4096),
 });

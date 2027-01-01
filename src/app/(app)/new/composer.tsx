@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -10,6 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { projectSchedule, humanInterval } from "@shared/schedule";
+import { VARIABLES, renderVariables, hasUnknownVariables } from "@shared/template";
+import { BookmarkPlus, Braces } from "lucide-react";
 import { smartDate } from "@/lib/format";
 import { ContactAvatar } from "@/components/app/badges";
 import type { Channel, Priority } from "@shared/types";
@@ -79,16 +81,31 @@ function Section({ icon: Icon, title, children, aside }: { icon: React.ElementTy
   );
 }
 
+interface Prefill {
+  channels: Channel[];
+  subject: string | null;
+  message: string;
+  followup: string | null;
+  intervalMinutes: number;
+  maxAttempts: number;
+  priority: Priority;
+  stopOnReply: boolean;
+}
+
 export function Composer({
   contacts,
   defaults,
   initialContactId,
   mock,
+  templates = [],
+  prefill,
 }: {
   contacts: ContactOption[];
   defaults: { channels: Channel[]; intervalMinutes: number };
   initialContactId?: string;
   mock: { whatsapp: boolean; email: boolean };
+  templates?: { id: string; name: string; body: string }[];
+  prefill?: Prefill;
 }) {
   const router = useRouter();
   const initial = contacts.find((c) => c.id === initialContactId);
@@ -98,6 +115,7 @@ export function Composer({
   const [email, setEmail] = useState(initial?.email ?? "");
   const [showSuggest, setShowSuggest] = useState(false);
   const [channels, setChannels] = useState<Channel[]>(() => {
+    if (prefill) return prefill.channels;
     if (initial) {
       const c: Channel[] = [];
       if (initial.phone) c.push("whatsapp");
@@ -106,19 +124,58 @@ export function Composer({
     }
     return defaults.channels.length ? defaults.channels : ["whatsapp"];
   });
-  const [message, setMessage] = useState("");
+  const startInterval = prefill?.intervalMinutes ?? (defaults.intervalMinutes || 1440);
+  const [message, setMessage] = useState(prefill?.message ?? "");
   const [sameFollowup, setSameFollowup] = useState(false);
-  const [followup, setFollowup] = useState("");
-  const [subject, setSubject] = useState("");
-  const [interval, setIntervalMin] = useState(defaults.intervalMinutes || 1440);
-  const [customInterval, setCustomInterval] = useState(!CADENCES.some((c) => c.minutes === (defaults.intervalMinutes || 1440)));
-  const [customValue, setCustomValue] = useState(String(defaults.intervalMinutes || 1440));
+  const [followup, setFollowup] = useState(prefill?.followup ?? "");
+  const [subject, setSubject] = useState(prefill?.subject ?? "");
+  const [interval, setIntervalMin] = useState(startInterval);
+  const [customInterval, setCustomInterval] = useState(!CADENCES.some((c) => c.minutes === startInterval));
+  const [customValue, setCustomValue] = useState(String(startInterval));
   const [customUnit, setCustomUnit] = useState<"minutes" | "hours" | "days">("minutes");
   const [deadlineDays, setDeadlineDays] = useState<number | "custom">(7);
   const [deadlineCustom, setDeadlineCustom] = useState(() => toLocalInput(new Date(Date.now() + 5 * 86400_000)));
-  const [priority, setPriority] = useState<Priority>("normal");
-  const [maxAttempts, setMaxAttempts] = useState(4);
-  const [stopOnReply, setStopOnReply] = useState(true);
+  const [priority, setPriority] = useState<Priority>(prefill?.priority ?? "normal");
+  const [maxAttempts, setMaxAttempts] = useState(prefill?.maxAttempts ?? 4);
+  const [stopOnReply, setStopOnReply] = useState(prefill?.stopOnReply ?? true);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const [savedTemplates, setSavedTemplates] = useState(templates);
+  const [submitted, setSubmitted] = useState(false);
+
+  // Unsaved-changes guard: warn before closing/reloading with a half-written message.
+  const dirty = !!(message.trim() || followup.trim()) && !submitted;
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
+
+  function insertVariable(key: string) {
+    const token = `{{${key}}}`;
+    const el = messageRef.current;
+    if (!el) return setMessage((m) => m + token);
+    const start = el.selectionStart ?? message.length;
+    const end = el.selectionEnd ?? message.length;
+    const next = message.slice(0, start) + token + message.slice(end);
+    setMessage(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + token.length, start + token.length);
+    });
+  }
+
+  async function saveTemplate() {
+    const name = window.prompt("Template name", message.split(/\s+/).slice(0, 4).join(" "));
+    if (!name?.trim()) return;
+    const res = await fetch("/api/templates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim(), body: message }) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return toast.error(json.error ?? "Could not save template");
+    setSavedTemplates((t) => [...t, json.template].sort((a, b) => a.name.localeCompare(b.name)));
+    toast.success("Template saved");
+  }
   const [scheduleLater, setScheduleLater] = useState(false);
   const [startAt, setStartAt] = useState(() => toLocalInput(new Date(Date.now() + 60 * 60_000)));
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -193,6 +250,7 @@ export function Composer({
         if (res.status === 409 && json.details?.followupId) router.push(`/loops/${json.details.followupId}`);
         return;
       }
+      setSubmitted(true);
       toast.success(scheduleLater ? "Follow-up scheduled" : "Loop started — first message is on its way", {
         description: anyMock ? "Mock mode: messages are simulated, not delivered." : undefined,
       });
@@ -355,8 +413,49 @@ export function Composer({
                     className="h-10 w-full rounded-xl border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/30"
                   />
                 )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                    <Braces className="size-3.5" /> Insert
+                  </span>
+                  {VARIABLES.map((v) => (
+                    <button
+                      key={v.key}
+                      type="button"
+                      onClick={() => insertVariable(v.key)}
+                      className="h-7 rounded-full border bg-card px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                      data-testid={`var-${v.key}`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                  <span className="flex-1" />
+                  {savedTemplates.length > 0 && (
+                    <select
+                      aria-label="Use a saved template"
+                      className="h-7 max-w-40 rounded-full border bg-card px-2 text-xs"
+                      value=""
+                      onChange={(e) => {
+                        const t = savedTemplates.find((x) => x.id === e.target.value);
+                        if (t) setMessage(t.body);
+                      }}
+                    >
+                      <option value="">Templates…</option>
+                      {savedTemplates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {message.trim() && (
+                    <button type="button" onClick={saveTemplate} className="flex h-7 items-center gap-1 rounded-full border bg-card px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+                      <BookmarkPlus className="size-3.5" /> Save
+                    </button>
+                  )}
+                </div>
                 <div className="ml-auto max-w-[92%] rounded-2xl rounded-tr-md bg-bubble-out p-1 text-bubble-out-foreground shadow-sm">
                   <Textarea
+                    ref={messageRef}
                     aria-label="Initial message"
                     data-testid="initial-message"
                     placeholder="Hi Rahul, just checking on the signed proposal — could you send it over today?"
@@ -369,6 +468,14 @@ export function Composer({
                     {message.length}/4096 · first message
                   </div>
                 </div>
+                {/\{\{/.test(message + followup) && (
+                  <p className="ml-auto max-w-[92%] rounded-xl bg-background/70 px-3 py-2 text-xs text-muted-foreground" data-testid="variable-preview">
+                    <span className="font-medium text-foreground">Preview for {name.trim() || "your contact"}:</span> {renderVariables(message, { name: name.trim() || "Alex Kumar" })}
+                    {hasUnknownVariables(message + " " + followup).length > 0 && (
+                      <span className="mt-1 block text-destructive">Unknown: {hasUnknownVariables(message + " " + followup).map((k) => `{{${k}}}`).join(", ")}</span>
+                    )}
+                  </p>
+                )}
                 {!sameFollowup && (
                   <div className="ml-auto max-w-[92%] rounded-2xl rounded-tr-md border border-dashed border-primary/40 bg-bubble-out/50 p-1 text-bubble-out-foreground">
                     <Textarea
