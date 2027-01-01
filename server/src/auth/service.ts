@@ -1,0 +1,157 @@
+import { sql } from "../db";
+import { env } from "../env";
+import { HttpError } from "../data/followups";
+import { sendSystemMail, layout } from "../mailer";
+import { hashPassword, verifyPassword, passwordProblem, DUMMY_HASH } from "./password";
+import { randomToken, sha256 } from "./tokens";
+import { createSession, deleteUserSessions, type AuthUser } from "./sessions";
+
+const MAX_FAILED_LOGINS = 10;
+const LOCK_MINUTES = 15;
+const RESET_TTL_MINUTES = 60;
+const VERIFY_TTL_HOURS = 48;
+
+interface Meta {
+  userAgent?: string | null;
+  ip?: string | null;
+}
+
+function normEmail(e: string) {
+  return e.trim().toLowerCase();
+}
+
+export async function register(input: { email: string; password: string; name?: string | null }, meta: Meta) {
+  const email = normEmail(input.email);
+  const problem = passwordProblem(input.password, email);
+  if (problem) throw new HttpError(422, problem, { field: "password" });
+  const hash = await hashPassword(input.password);
+  let user: AuthUser;
+  try {
+    user = await sql.begin(async (tx) => {
+      const [u] = await tx<AuthUser[]>`
+        insert into users (email, password_hash) values (${email}, ${hash})
+        returning id, email, email_verified_at, created_at`;
+      await tx`insert into profiles (id, full_name) values (${u.id}, ${input.name?.trim() || email.split("@")[0]})`;
+      return u;
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") throw new HttpError(409, "An account with this email already exists. Try signing in.", { field: "email" });
+    throw e;
+  }
+  const session = await createSession(user.id, meta);
+  // Verification is encouraged, not required to use the app.
+  sendVerificationEmail(user).catch((e) => console.error("[auth] verification email failed:", e.message));
+  return { user, session };
+}
+
+export async function login(input: { email: string; password: string }, meta: Meta) {
+  const email = normEmail(input.email);
+  const [u] = await sql<(AuthUser & { password_hash: string; failed_logins: number; locked_until: Date | null })[]>`
+    select id, email, email_verified_at, created_at, password_hash, failed_logins, locked_until from users where email = ${email}`;
+  if (!u) {
+    await verifyPassword(input.password, DUMMY_HASH); // constant-ish timing
+    throw new HttpError(401, "That email and password don't match.");
+  }
+  if (u.locked_until && u.locked_until.getTime() > Date.now()) {
+    throw new HttpError(429, "Too many failed attempts. Try again in a few minutes or reset your password.");
+  }
+  const ok = await verifyPassword(input.password, u.password_hash);
+  if (!ok) {
+    const fails = u.failed_logins + 1;
+    await sql`update users set failed_logins = ${fails},
+                locked_until = ${fails >= MAX_FAILED_LOGINS ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null}
+               where id = ${u.id}`;
+    throw new HttpError(401, "That email and password don't match.");
+  }
+  if (u.failed_logins || u.locked_until) await sql`update users set failed_logins = 0, locked_until = null where id = ${u.id}`;
+  const session = await createSession(u.id, meta);
+  return { user: { id: u.id, email: u.email, email_verified_at: u.email_verified_at, created_at: u.created_at }, session };
+}
+
+async function issueToken(userId: string, purpose: "password_reset" | "email_verify", ttlMs: number) {
+  const token = randomToken(32);
+  // Only the latest token of a purpose stays valid.
+  await sql`update auth_tokens set used_at = now() where user_id = ${userId} and purpose = ${purpose} and used_at is null`;
+  await sql`insert into auth_tokens (user_id, purpose, token_hash, expires_at)
+            values (${userId}, ${purpose}, ${sha256(token)}, ${new Date(Date.now() + ttlMs)})`;
+  return token;
+}
+
+async function consumeToken(token: string, purpose: "password_reset" | "email_verify"): Promise<string | null> {
+  if (!token || token.length > 200) return null;
+  const [row] = await sql<{ user_id: string }[]>`
+    update auth_tokens set used_at = now()
+     where token_hash = ${sha256(token)} and purpose = ${purpose} and used_at is null and expires_at > now()
+    returning user_id`;
+  return row?.user_id ?? null;
+}
+
+/** Always resolves the same way whether or not the email exists (no account enumeration). */
+export async function requestPasswordReset(emailRaw: string) {
+  const email = normEmail(emailRaw);
+  const [u] = await sql<{ id: string; email: string }[]>`select id, email from users where email = ${email}`;
+  if (!u) return;
+  // Throttle: at most one reset email per minute per account.
+  const [recent] = await sql`select 1 from auth_tokens where user_id = ${u.id} and purpose = 'password_reset' and created_at > now() - interval '1 minute'`;
+  if (recent) return;
+  const token = await issueToken(u.id, "password_reset", RESET_TTL_MINUTES * 60_000);
+  const url = `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  await sendSystemMail({
+    to: u.email,
+    subject: "Reset your PingLoop password",
+    text: `Someone (hopefully you) asked to reset your PingLoop password.\n\nChoose a new password here (valid for ${RESET_TTL_MINUTES} minutes):\n${url}\n\nIf you didn't ask for this, you can ignore this email.`,
+    html: layout(
+      "Reset your password",
+      `Someone (hopefully you) asked to reset your PingLoop password. The link is valid for ${RESET_TTL_MINUTES} minutes.<br><br>If you didn't ask for this, ignore this email — your password stays the same.`,
+      { label: "Choose a new password", url },
+    ),
+  });
+}
+
+export async function resetPassword(token: string, password: string, meta: Meta) {
+  const userId = await consumeToken(token, "password_reset");
+  if (!userId) throw new HttpError(400, "This reset link is invalid or has expired. Request a new one.");
+  const [u] = await sql<{ email: string }[]>`select email from users where id = ${userId}`;
+  const problem = passwordProblem(password, u.email);
+  if (problem) throw new HttpError(422, problem, { field: "password" });
+  await sql`update users set password_hash = ${await hashPassword(password)}, password_changed_at = now(),
+                             failed_logins = 0, locked_until = null,
+                             email_verified_at = coalesce(email_verified_at, now())
+             where id = ${userId}`;
+  await deleteUserSessions(userId); // sign out everywhere
+  return createSession(userId, meta);
+}
+
+export async function changePassword(userId: string, sessionId: string, current: string, next: string) {
+  const [u] = await sql<{ email: string; password_hash: string }[]>`select email, password_hash from users where id = ${userId}`;
+  if (!u || !(await verifyPassword(current, u.password_hash))) throw new HttpError(401, "Your current password is incorrect.", { field: "currentPassword" });
+  const problem = passwordProblem(next, u.email);
+  if (problem) throw new HttpError(422, problem, { field: "newPassword" });
+  await sql`update users set password_hash = ${await hashPassword(next)}, password_changed_at = now() where id = ${userId}`;
+  await deleteUserSessions(userId, sessionId); // keep this device signed in
+}
+
+export async function sendVerificationEmail(user: Pick<AuthUser, "id" | "email" | "email_verified_at">) {
+  if (user.email_verified_at) return;
+  const token = await issueToken(user.id, "email_verify", VERIFY_TTL_HOURS * 3600_000);
+  const url = `${env.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
+  await sendSystemMail({
+    to: user.email,
+    subject: "Confirm your email for PingLoop",
+    text: `Welcome to PingLoop! Confirm your email address:\n${url}`,
+    html: layout("Welcome to PingLoop", "Confirm your email address so you can recover your account if you ever forget your password.", { label: "Confirm email", url }),
+  });
+}
+
+export async function verifyEmail(token: string) {
+  const userId = await consumeToken(token, "email_verify");
+  if (!userId) throw new HttpError(400, "This confirmation link is invalid or has expired.");
+  await sql`update users set email_verified_at = coalesce(email_verified_at, now()) where id = ${userId}`;
+  return userId;
+}
+
+export async function deleteAccount(userId: string, password: string) {
+  const [u] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${userId}`;
+  if (!u || !(await verifyPassword(password, u.password_hash))) throw new HttpError(401, "Password is incorrect.", { field: "password" });
+  await sql`delete from users where id = ${userId}`;
+}

@@ -1,0 +1,303 @@
+// The follow-up engine. Called by the BullMQ worker and by /api/cron/tick.
+//
+// Guarantees:
+//  * Postgres is the source of truth; every step re-reads state under a row lock.
+//  * An attempt is committed (attempts_made bumped, message rows inserted with a
+//    unique (followup_id, attempt_no, channel) index) BEFORE anything is sent, so
+//    a crash or duplicate job can never send the same attempt twice.
+//  * Nothing is sent at/after the deadline, or after pause/cancel/complete.
+//  * Transient provider errors are retried with backoff; permanent ones fail the
+//    message. Mock-mode sends are recorded as "simulated", never "delivered".
+import { randomUUID } from "node:crypto";
+import { sql } from "../db";
+import type { Followup, Message, Contact, Channel } from "../../../shared/types";
+import {
+  decideTick,
+  nextRunAfterAttempt,
+  bodyForAttempt,
+  retryDelayMs,
+  MAX_SEND_RETRIES,
+  MAX_CONSECUTIVE_FAILED_ATTEMPTS,
+} from "../../../shared/schedule";
+import { enqueueDeliver, enqueueTick } from "./queue";
+import { resolveChannel } from "../channels/integrations";
+import { sendWhatsApp } from "../channels/whatsapp";
+import { sendEmail, messageIdHeader } from "../channels/email";
+import { SendError, type SendResult } from "../channels/types";
+
+const LEASE_SECONDS = 120;
+
+/** First sentence/line of the message, trimmed to a sensible subject length. */
+export function defaultSubject(message: string): string {
+  const first = message.split(/\n|(?<=[.!?])\s/)[0].trim();
+  return first.length > 60 ? first.slice(0, 57).trimEnd() + "…" : first || "Following up";
+}
+
+export async function logEvent(messageId: string, userId: string, event: string, detail?: Record<string, unknown>) {
+  await sql`insert into message_events (message_id, user_id, event, detail)
+            values (${messageId}, ${userId}, ${event}, ${detail ? sql.json(detail as never) : null})`;
+}
+
+/** Atomically lease due follow-ups so concurrent sweepers never double-claim. */
+export async function claimDueFollowups(limit = 50): Promise<Array<{ id: string; attempts_made: number; next_run_at: Date }>> {
+  return sql`
+    update followups f
+       set lease_until = now() + make_interval(secs => ${LEASE_SECONDS})
+      from (
+        select id from followups
+         where status = 'active'
+           and next_run_at <= now()
+           and (lease_until is null or lease_until < now())
+         order by case priority when 'urgent' then 3 when 'high' then 2 when 'normal' then 1 else 0 end desc,
+                  next_run_at asc
+         limit ${limit}
+         for update skip locked
+      ) due
+     where f.id = due.id
+    returning f.id, f.attempts_made, f.next_run_at`;
+}
+
+export type ProcessResult =
+  | { outcome: "skipped"; reason: string }
+  | { outcome: "expired"; reason: string }
+  | { outcome: "sent"; attemptNo: number; messageIds: string[]; nextRunAt: Date };
+
+/** Handle one due follow-up: expire it or commit the next attempt's messages. */
+export async function processFollowup(followupId: string, now: Date = new Date()): Promise<ProcessResult> {
+  const result = await sql.begin(async (tx) => {
+    const [f] = await tx<Followup[]>`select * from followups where id = ${followupId} for update`;
+    if (!f) return { outcome: "skipped", reason: "not found" } as ProcessResult;
+
+    // Allow a 1s skew between Redis delay and DB clock.
+    if (f.status !== "active" || !f.next_run_at || f.next_run_at.getTime() > now.getTime() + 1000) {
+      await tx`update followups set lease_until = null where id = ${f.id}`;
+      return { outcome: "skipped", reason: f.status !== "active" ? `status ${f.status}` : "not due" } as ProcessResult;
+    }
+
+    const decision = decideTick(
+      { status: f.status, attemptsMade: f.attempts_made, maxAttempts: f.max_attempts, intervalMinutes: f.interval_minutes, deadline: f.deadline },
+      now,
+    );
+
+    if (decision.type === "skip") {
+      await tx`update followups set lease_until = null where id = ${f.id}`;
+      return { outcome: "skipped", reason: decision.reason } as ProcessResult;
+    }
+
+    if (decision.type === "expire") {
+      const reason = decision.reason === "deadline" ? "Deadline reached without a reply" : "All attempts sent without a reply";
+      await tx`update followups
+                  set status = 'expired', status_reason = ${decision.reason}, next_run_at = null,
+                      lease_until = null, completed_at = now()
+                where id = ${f.id}`;
+      return { outcome: "expired", reason } as ProcessResult;
+    }
+
+    const [contact] = await tx<Contact[]>`select * from contacts where id = ${f.contact_id}`;
+    const body = bodyForAttempt(f.initial_message, f.followup_message, decision.attemptNo);
+    const subject =
+      decision.attemptNo === 1
+        ? f.subject || defaultSubject(f.initial_message)
+        : `Re: ${f.subject || defaultSubject(f.initial_message)}`;
+
+    const messageIds: string[] = [];
+    for (const channel of f.channels as Channel[]) {
+      const to = channel === "whatsapp" ? contact?.phone : contact?.email;
+      const rows = await tx<Message[]>`
+        insert into messages (user_id, followup_id, contact_id, direction, channel, kind, attempt_no,
+                              subject, body, to_address, status, scheduled_for)
+        values (${f.user_id}, ${f.id}, ${f.contact_id}, 'outbound', ${channel}, ${decision.kind}, ${decision.attemptNo},
+                ${channel === "email" ? subject : null}, ${body}, ${to ?? null}, 'queued', ${f.next_run_at})
+        on conflict do nothing
+        returning id`;
+      if (rows[0]) messageIds.push(rows[0].id);
+    }
+
+    const nextRunAt = nextRunAfterAttempt(
+      { maxAttempts: f.max_attempts, intervalMinutes: f.interval_minutes, deadline: f.deadline },
+      decision.attemptNo,
+      now,
+    );
+    await tx`update followups
+                set attempts_made = ${decision.attemptNo}, last_attempt_at = ${now},
+                    next_run_at = ${nextRunAt}, lease_until = null
+              where id = ${f.id}`;
+    return { outcome: "sent", attemptNo: decision.attemptNo, messageIds, nextRunAt } as ProcessResult;
+  });
+
+  if (result.outcome === "sent") {
+    for (const id of result.messageIds) await enqueueDeliver(id, 0);
+    await enqueueTick(followupId, result.attemptNo, result.nextRunAt);
+  }
+  return result;
+}
+
+async function mockSend(): Promise<SendResult> {
+  return { providerMessageId: `mock_${randomUUID()}`, provider: "mock", status: "simulated" };
+}
+
+export type DeliverResult = "sent" | "simulated" | "failed" | "retry" | "skipped";
+
+/** Deliver one queued message through its channel. Safe to call repeatedly. */
+export async function deliverMessage(messageId: string): Promise<DeliverResult> {
+  // Claim: only a queued message whose retry time has come can move to "sending".
+  const [msg] = await sql<Message[]>`
+    update messages set status = 'sending'
+     where id = ${messageId} and status = 'queued' and (next_retry_at is null or next_retry_at <= now() + interval '1 second')
+    returning *`;
+  if (!msg) return "skipped";
+
+  // Re-check the parent loop: a pause/cancel/reply since the attempt was committed stops the send.
+  if (msg.followup_id) {
+    const [f] = await sql<Pick<Followup, "status" | "deadline">[]>`select status, deadline from followups where id = ${msg.followup_id}`;
+    const stopped = !f || ["cancelled", "completed", "paused"].includes(f.status);
+    const pastDeadline = f?.deadline && f.deadline.getTime() <= Date.now();
+    if (stopped || pastDeadline) {
+      const why = pastDeadline ? "Deadline passed before the message could be sent" : `Follow-up was ${f?.status ?? "deleted"} before sending`;
+      await sql`update messages set status = 'failed', error_code = 'cancelled', error_message = ${why}, failed_at = now()
+                 where id = ${msg.id}`;
+      await logEvent(msg.id, msg.user_id, "cancelled", { reason: why });
+      return "failed";
+    }
+  }
+
+  await logEvent(msg.id, msg.user_id, "sending", { attempt: msg.retry_count + 1 });
+
+  try {
+    if (!msg.to_address) {
+      throw new SendError(
+        msg.channel === "whatsapp" ? "Contact has no phone number for WhatsApp" : "Contact has no email address",
+        false,
+        "no_address",
+      );
+    }
+    const resolved = await resolveChannel(msg.user_id, msg.channel);
+    let result: SendResult;
+    if (resolved.mode === "unavailable") throw new SendError(resolved.reason, false, "not_configured");
+    if (resolved.mode === "mock") {
+      result = await mockSend();
+    } else if (resolved.type === "whatsapp") {
+      result = await sendWhatsApp(resolved.creds, { to: msg.to_address, body: msg.body });
+    } else {
+      let inReplyTo: string | null = null;
+      if (msg.followup_id && (msg.attempt_no ?? 1) > 1) {
+        const [prev] = await sql<{ id: string }[]>`
+          select id from messages
+           where followup_id = ${msg.followup_id} and channel = 'email' and direction = 'outbound'
+             and attempt_no < ${msg.attempt_no} and status in ('sent','delivered','read')
+           order by attempt_no desc limit 1`;
+        if (prev) inReplyTo = messageIdHeader(prev.id, resolved.config.fromEmail);
+      }
+      const [contact] = msg.contact_id ? await sql<{ name: string }[]>`select name from contacts where id = ${msg.contact_id}` : [];
+      result = await sendEmail(resolved.config, {
+        messageId: msg.id,
+        to: msg.to_address,
+        toName: contact?.name,
+        subject: msg.subject || "Following up",
+        text: msg.body,
+        inReplyTo,
+      });
+    }
+
+    await sql`update messages
+                 set status = ${result.status}, provider = ${result.provider}, provider_message_id = ${result.providerMessageId},
+                     is_mock = ${result.provider === "mock"}, sent_at = now(), error_code = null, error_message = null,
+                     next_retry_at = null
+               where id = ${msg.id}`;
+    await logEvent(msg.id, msg.user_id, result.status, {
+      provider: result.provider,
+      provider_message_id: result.providerMessageId,
+      ...(result.provider === "mock" ? { note: "Mock mode: nothing was sent to the recipient" } : {}),
+    });
+    await updateFailureStreak(msg);
+    return result.status;
+  } catch (e) {
+    const err = e instanceof SendError ? e : new SendError((e as Error).message ?? String(e), true, "unexpected");
+    const canRetry = err.transient && msg.retry_count < MAX_SEND_RETRIES;
+    if (canRetry) {
+      const retryAt = new Date(Date.now() + retryDelayMs(msg.retry_count));
+      await sql`update messages
+                   set status = 'queued', retry_count = retry_count + 1, next_retry_at = ${retryAt},
+                       error_code = ${err.code}, error_message = ${err.message}
+                 where id = ${msg.id}`;
+      await logEvent(msg.id, msg.user_id, "retry_scheduled", { error: err.message, code: err.code, retry_at: retryAt.toISOString() });
+      await enqueueDeliver(msg.id, msg.retry_count + 1, retryAt);
+      return "retry";
+    }
+    await sql`update messages
+                 set status = 'failed', error_code = ${err.code}, error_message = ${err.message}, failed_at = now(),
+                     next_retry_at = null
+               where id = ${msg.id}`;
+    await logEvent(msg.id, msg.user_id, "failed", { error: err.message, code: err.code, retries: msg.retry_count });
+    await updateFailureStreak(msg);
+    return "failed";
+  }
+}
+
+/**
+ * After every channel of an attempt has a final outcome: reset the failure streak
+ * if anything went out, otherwise bump it and fail the loop after N bad attempts.
+ */
+async function updateFailureStreak(msg: Message) {
+  if (!msg.followup_id || msg.attempt_no == null) return;
+  const rows = await sql<{ status: string }[]>`
+    select status from messages
+     where followup_id = ${msg.followup_id} and attempt_no = ${msg.attempt_no} and direction = 'outbound'`;
+  if (rows.some((r) => r.status === "queued" || r.status === "sending")) return; // not final yet
+  const anyOk = rows.some((r) => ["sent", "delivered", "read", "simulated"].includes(r.status));
+  if (anyOk) {
+    await sql`update followups set consecutive_failures = 0 where id = ${msg.followup_id} and consecutive_failures <> 0`;
+    return;
+  }
+  const [f] = await sql<{ consecutive_failures: number; status: string }[]>`
+    update followups set consecutive_failures = consecutive_failures + 1
+     where id = ${msg.followup_id}
+    returning consecutive_failures, status`;
+  if (f && f.status === "active" && (f.consecutive_failures >= MAX_CONSECUTIVE_FAILED_ATTEMPTS || msg.attempt_no === 1)) {
+    // First attempt failing on every channel almost always means bad config/number: stop early.
+    await sql`update followups
+                 set status = 'failed', status_reason = ${msg.attempt_no === 1 ? "first_attempt_failed" : "repeated_failures"},
+                     next_run_at = null, completed_at = now()
+               where id = ${msg.followup_id} and status = 'active'`;
+  }
+}
+
+/**
+ * Safety net run by the worker every few seconds and by /api/cron/tick:
+ *  - claims due follow-ups (Redis may have lost their delayed jobs)
+ *  - re-dispatches queued messages whose retry time has come
+ *  - fails messages stuck in "sending" (worker crashed mid-send; outcome unknown)
+ */
+export async function sweep(opts: { inline: boolean; limit?: number } = { inline: false }) {
+  const limit = opts.limit ?? 50;
+  const due = await claimDueFollowups(limit);
+  const stuck = await sql<{ id: string; user_id: string }[]>`
+    update messages
+       set status = 'failed', error_code = 'interrupted', failed_at = now(),
+           error_message = 'Worker stopped while sending; the provider outcome is unknown. Check the recipient before resending.'
+     where status = 'sending' and updated_at < now() - interval '10 minutes'
+    returning id, user_id`;
+  for (const s of stuck) await logEvent(s.id, s.user_id, "failed", { error: "interrupted" });
+
+  const pending = await sql<{ id: string; retry_count: number; next_retry_at: Date | null }[]>`
+    select id, retry_count, next_retry_at from messages
+     where status = 'queued' and (next_retry_at is null or next_retry_at <= now())
+       and updated_at < now() - interval '20 seconds'
+     order by created_at
+     limit ${limit}`;
+
+  if (opts.inline) {
+    let processed = 0;
+    for (const f of due) {
+      const r = await processFollowup(f.id);
+      if (r.outcome === "sent") for (const id of r.messageIds) await deliverMessage(id);
+      processed++;
+    }
+    for (const m of pending) await deliverMessage(m.id);
+    return { due: due.length, processed, pending: pending.length, stuck: stuck.length };
+  }
+
+  for (const f of due) await enqueueTick(f.id, f.attempts_made, f.next_run_at);
+  for (const m of pending) await enqueueDeliver(m.id, m.retry_count, null);
+  return { due: due.length, processed: 0, pending: pending.length, stuck: stuck.length };
+}

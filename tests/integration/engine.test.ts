@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { sql, closeSql } from "@/lib/db";
-import { createFollowup, applyFollowupAction } from "@/lib/data/followups";
-import { processFollowup, deliverMessage, sweep, claimDueFollowups } from "@/lib/engine/core";
-import { recordInbound, applyStatusUpdate } from "@/lib/engine/inbound";
-import { saveIntegration } from "@/lib/channels/integrations";
-import { createFollowupSchema } from "@/lib/validation";
-import type { Followup, Message } from "@/lib/types";
+import { sql, closeSql } from "@server/db";
+import { createFollowup, applyFollowupAction } from "@server/data/followups";
+import { processFollowup, deliverMessage, sweep, claimDueFollowups } from "@server/engine/core";
+import { recordInbound, applyStatusUpdate } from "@server/engine/inbound";
+import { saveIntegration } from "@server/channels/integrations";
+import { createFollowupSchema } from "@server/validation";
+import type { Followup, Message } from "@shared/types";
 import { createTestUser, deleteTestUser, makeDue } from "../helpers";
 
 // ---- Fake Meta Graph API (contract test for our WhatsApp client) -------------

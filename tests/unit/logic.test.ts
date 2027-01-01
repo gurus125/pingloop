@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { decideTick, nextRunAfterAttempt, projectSchedule, bodyForAttempt, retryDelayMs, humanInterval } from "@/lib/engine/schedule";
-import { normalizePhone } from "@/lib/phone";
-import { normalizeInboundEmail, stripQuotedReply, parseAddress } from "@/lib/channels/inbound-email";
-import { extractPingloopIds, verifySvixSignature } from "@/lib/channels/email";
-import { buildWhatsAppPayload, parseWhatsAppWebhook, verifyMetaSignature } from "@/lib/channels/whatsapp";
-import { createFollowupSchema } from "@/lib/validation";
-import { defaultSubject } from "@/lib/engine/core";
+import { decideTick, nextRunAfterAttempt, projectSchedule, bodyForAttempt, retryDelayMs, humanInterval } from "@shared/schedule";
+import { normalizePhone } from "@server/phone";
+import { normalizeInboundEmail, stripQuotedReply, parseAddress } from "@server/channels/inbound-email";
+import { extractPingloopIds, verifySvixSignature } from "@server/channels/email";
+import { buildWhatsAppPayload, parseWhatsAppWebhook, verifyMetaSignature } from "@server/channels/whatsapp";
+import { createFollowupSchema } from "@server/validation";
+import { defaultSubject } from "@server/engine/core";
 import { createHmac } from "node:crypto";
 
 const now = new Date("2027-01-01T10:00:00Z");

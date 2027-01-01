@@ -1,20 +1,42 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { createHmac } from "node:crypto";
-import { sql, closeSql } from "@/lib/db";
-import { createFollowup } from "@/lib/data/followups";
-import { processFollowup, deliverMessage } from "@/lib/engine/core";
-import { saveIntegration } from "@/lib/channels/integrations";
-import { createFollowupSchema } from "@/lib/validation";
-import { GET as waGet, POST as waPost } from "@/app/api/webhooks/whatsapp/route";
-import { POST as inboundPost } from "@/app/api/webhooks/email/inbound/route";
-import { POST as resendPost } from "@/app/api/webhooks/email/resend/route";
-import { GET as cronGet } from "@/app/api/cron/tick/route";
-import type { Followup, Message } from "@/lib/types";
+import { sql, closeSql } from "@server/db";
+import { createFollowup } from "@server/data/followups";
+import { processFollowup, deliverMessage } from "@server/engine/core";
+import { saveIntegration } from "@server/channels/integrations";
+import { createFollowupSchema } from "@server/validation";
+import { buildApp } from "@server/app";
+import type { FastifyInstance } from "fastify";
+import type { Followup, Message } from "@shared/types";
 import { createTestUser, deleteTestUser } from "../helpers";
 
-// Local Supabase ships Mailpit: SMTP on 54325, HTTP API on 54324.
-const MAILPIT = "http://127.0.0.1:54324";
+// Local Mailpit (docker-compose.dev.yml): SMTP on 1025, HTTP API on 8025.
+const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:8025";
+const MAILPIT_SMTP_PORT = Number(process.env.MAILPIT_SMTP_PORT ?? 1025);
 let userId: string;
+let app: FastifyInstance;
+
+/** Adapter so the tests read like fetch: send a Request through Fastify's inject(). */
+async function call(req: Request) {
+  const url = new URL(req.url);
+  const res = await app.inject({
+    method: req.method as "GET",
+    url: url.pathname + url.search,
+    headers: Object.fromEntries(req.headers.entries()),
+    payload: req.method === "GET" ? undefined : await req.text(),
+  });
+  return { status: res.statusCode, json: async () => res.json(), text: async () => res.body };
+}
+const waGet = (r: Request) => call(new Request(r.url.replace("http://x/api/webhooks/whatsapp", "http://x/api/webhooks/whatsapp"), r));
+const waPost = (r: Request) => call(new Request("http://x/api/webhooks/whatsapp", { method: "POST", headers: withJson(r.headers), body: r.body, duplex: "half" } as RequestInit));
+const inboundPost = (r: Request) => call(r);
+const resendPost = (r: Request) => call(new Request("http://x/api/webhooks/email/resend", { method: "POST", headers: withJson(r.headers), body: r.body, duplex: "half" } as RequestInit));
+const cronGet = (r: Request) => call(r);
+function withJson(h: Headers) {
+  const n = new Headers(h);
+  n.set("content-type", "application/json");
+  return n;
+}
 
 async function mailpitFind(subjectContains: string) {
   for (let i = 0; i < 20; i++) {
@@ -32,8 +54,10 @@ const reload = async (id: string) => (await sql<Followup[]>`select * from follow
 
 beforeAll(async () => {
   userId = (await createTestUser()).id;
+  app = await buildApp();
 });
 afterAll(async () => {
+  await app.close();
   await deleteTestUser(userId);
   await closeSql();
 });
@@ -49,7 +73,7 @@ describe("email over real SMTP (Mailpit)", () => {
       userId,
       "email",
       "live",
-      { provider: "smtp", fromEmail: "me@pingloop.test", fromName: "Test Sender", smtpHost: "127.0.0.1", smtpPort: 54325, smtpSecure: false },
+      { provider: "smtp", fromEmail: "me@pingloop.test", fromName: "Test Sender", smtpHost: "127.0.0.1", smtpPort: MAILPIT_SMTP_PORT, smtpSecure: false },
       {},
     );
     const tag = `Invoice ${Date.now()}`;

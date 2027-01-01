@@ -1,0 +1,129 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { userId } from "../app";
+import { env } from "../env";
+import { sql } from "../db";
+import { HttpError } from "../data/followups";
+import { emailIntegrationSchema, whatsappIntegrationSchema } from "../validation";
+import { getIntegration, getIntegrations, markIntegrationStatus, resolveChannel, saveIntegration } from "../channels/integrations";
+import { sendWhatsApp, verifyWhatsAppCredentials } from "../channels/whatsapp";
+import { sendEmail, verifyEmailConfig } from "../channels/email";
+import { SendError } from "../channels/types";
+import { normalizePhone } from "../phone";
+import { logEvent } from "../engine/core";
+
+const typeParam = z.object({ type: z.enum(["whatsapp", "email"], "Unknown integration") });
+
+export default async function integrationRoutes(app: FastifyInstance) {
+  app.get("/", async (req) => {
+    const rows = await getIntegrations(userId(req));
+    return {
+      integrations: rows.map((r) => ({
+        type: r.type,
+        mode: r.mode,
+        config: r.config,
+        hasSecret: r.has_secret,
+        status: r.status,
+        lastError: r.last_error,
+        lastVerifiedAt: r.last_verified_at,
+      })),
+      webhooks: {
+        whatsapp: `${env.appUrl}/api/webhooks/whatsapp`,
+        whatsappVerifyTokenConfigured: !!env.waVerifyToken,
+        whatsappAppSecretConfigured: !!env.waAppSecret,
+        whatsappApiVersion: env.waApiVersion,
+        emailInbound: `${env.appUrl}/api/webhooks/email/inbound?secret=<EMAIL_INBOUND_SECRET>`,
+        emailInboundConfigured: !!env.emailInboundSecret,
+        resend: `${env.appUrl}/api/webhooks/email/resend`,
+        resendConfigured: !!env.resendWebhookSecret,
+      },
+      mockAllowed: env.allowMock,
+    };
+  });
+
+  app.put("/:type", async (req) => {
+    const { type } = typeParam.parse(req.params);
+    const uid = userId(req);
+    if (type === "whatsapp") {
+      const v = whatsappIntegrationSchema.parse(req.body);
+      if (v.mode === "live" && !v.phoneNumberId) throw new HttpError(422, "Phone number ID is required for live mode");
+      if (v.useTemplate && !v.templateName) throw new HttpError(422, "Template name is required when templates are on");
+      const row = await saveIntegration(
+        uid,
+        "whatsapp",
+        v.mode,
+        {
+          phoneNumberId: v.phoneNumberId,
+          businessAccountId: v.businessAccountId,
+          displayPhone: v.displayPhone,
+          useTemplate: v.useTemplate,
+          templateName: v.templateName,
+          templateLanguage: v.templateLanguage,
+          templateHasBodyParam: v.templateHasBodyParam,
+        },
+        { accessToken: v.accessToken, appSecret: v.appSecret },
+      );
+      if (v.mode === "live" && !row.has_secret) throw new HttpError(422, "Saved, but an access token is required for live mode");
+      return { ok: true, hasSecret: row.has_secret };
+    }
+    const v = emailIntegrationSchema.parse(req.body);
+    if (v.mode === "live" && !v.fromEmail) throw new HttpError(422, "From address is required for live mode");
+    if (v.mode === "live" && v.provider === "smtp" && !v.smtpHost) throw new HttpError(422, "SMTP host is required");
+    const row = await saveIntegration(
+      uid,
+      "email",
+      v.mode,
+      { provider: v.provider, fromName: v.fromName, fromEmail: v.fromEmail, replyTo: v.replyTo, smtpHost: v.smtpHost, smtpPort: v.smtpPort, smtpSecure: v.smtpSecure, smtpUser: v.smtpUser },
+      { smtpPassword: v.smtpPassword, resendApiKey: v.resendApiKey },
+    );
+    return { ok: true, hasSecret: row.has_secret };
+  });
+
+  /** Verify stored credentials and optionally send a real test message. */
+  app.post("/:type/test", async (req) => {
+    const { type } = typeParam.parse(req.params);
+    const uid = userId(req);
+    const { to, message } = z.object({ to: z.string().trim().max(200).optional(), message: z.string().trim().max(1000).optional() }).parse(req.body ?? {});
+    const integ = await getIntegration(uid, type);
+    const resolved = await resolveChannel(uid, type);
+    if (resolved.mode === "unavailable") {
+      if (integ) await markIntegrationStatus(integ.id, false, resolved.reason);
+      return { ok: false, mode: "unavailable", error: resolved.reason };
+    }
+    if (resolved.mode === "mock") {
+      return {
+        ok: true,
+        mode: "mock",
+        note: "Mock mode: messages are recorded as “simulated” and are not sent to anyone. Switch to Live and add credentials to send for real.",
+      };
+    }
+    const check = resolved.type === "whatsapp" ? await verifyWhatsAppCredentials(resolved.creds) : await verifyEmailConfig(resolved.config);
+    await markIntegrationStatus(resolved.integrationId, check.ok, check.ok ? null : check.error);
+    if (!check.ok) return { ok: false, mode: "live", error: check.error };
+    if (!to) return { ok: true, mode: "live", verified: true, details: check };
+
+    const address = type === "whatsapp" ? normalizePhone(to) : to.toLowerCase();
+    if (!address || (type === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address))) {
+      throw new HttpError(422, type === "whatsapp" ? "Use international format, e.g. +91 98765 43210" : "Enter a valid email");
+    }
+    const body = message || "✅ PingLoop test message — your channel is connected.";
+    const [row] = await sql<{ id: string }[]>`
+      insert into messages (user_id, direction, channel, kind, subject, body, to_address, status)
+      values (${uid}, 'outbound', ${type}, 'test', ${type === "email" ? "PingLoop test email" : null}, ${body}, ${address}, 'sending')
+      returning id`;
+    try {
+      const r =
+        resolved.type === "whatsapp"
+          ? await sendWhatsApp(resolved.creds, { to: address, body })
+          : await sendEmail(resolved.config, { messageId: row.id, to: address, subject: "PingLoop test email", text: body });
+      await sql`update messages set status = 'sent', provider = ${r.provider}, provider_message_id = ${r.providerMessageId}, sent_at = now() where id = ${row.id}`;
+      await logEvent(row.id, uid, "sent", { provider: r.provider, provider_message_id: r.providerMessageId });
+      return { ok: true, mode: "live", sent: true, providerMessageId: r.providerMessageId };
+    } catch (e) {
+      const err = e instanceof SendError ? e : new SendError((e as Error).message, false);
+      await sql`update messages set status = 'failed', error_code = ${err.code}, error_message = ${err.message}, failed_at = now() where id = ${row.id}`;
+      await logEvent(row.id, uid, "failed", { error: err.message, code: err.code });
+      return { ok: false, mode: "live", error: err.message };
+    }
+  });
+}
