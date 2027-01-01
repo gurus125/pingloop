@@ -100,7 +100,7 @@ export async function completeMfaLogin(challenge: string, input: { code?: string
   }
 }
 
-async function issueToken(userId: string, purpose: "password_reset" | "email_verify", ttlMs: number) {
+async function issueToken(userId: string, purpose: "password_reset" | "email_verify" | "magic_login", ttlMs: number) {
   const token = randomToken(32);
   // Only the latest token of a purpose stays valid.
   await sql`update auth_tokens set used_at = now() where user_id = ${userId} and purpose = ${purpose} and used_at is null`;
@@ -109,7 +109,7 @@ async function issueToken(userId: string, purpose: "password_reset" | "email_ver
   return token;
 }
 
-async function consumeToken(token: string, purpose: "password_reset" | "email_verify"): Promise<string | null> {
+async function consumeToken(token: string, purpose: "password_reset" | "email_verify" | "magic_login"): Promise<string | null> {
   if (!token || token.length > 200) return null;
   const [row] = await sql<{ user_id: string }[]>`
     update auth_tokens set used_at = now()
@@ -240,6 +240,33 @@ export async function verifyEmail(token: string) {
   if (!userId) throw new HttpError(400, "This confirmation link is invalid or has expired.");
   await sql`update users set email_verified_at = coalesce(email_verified_at, now()) where id = ${userId}`;
   return userId;
+}
+
+/** Passwordless sign-in: email a 15-minute single-use link (no account enumeration). */
+export async function requestMagicLink(emailRaw: string) {
+  const email = normEmail(emailRaw);
+  const [u] = await sql<{ id: string; email: string }[]>`select id, email from users where email = ${email}`;
+  if (!u) return;
+  const [recent] = await sql`select 1 from auth_tokens where user_id = ${u.id} and purpose = 'magic_login' and created_at > now() - interval '1 minute'`;
+  if (recent) return;
+  const token = await issueToken(u.id, "magic_login", 15 * 60_000);
+  const url = `${env.appUrl}/magic-link?token=${encodeURIComponent(token)}`;
+  await sendSystemMail({
+    to: u.email,
+    subject: "Your PingLoop sign-in link",
+    text: `Sign in to PingLoop (link valid for 15 minutes, single use):\n${url}\n\nIf you didn't ask for this, ignore this email.`,
+    html: layout("Sign in to PingLoop", "This link is valid for 15 minutes and can be used once. If you didn't ask for it, you can ignore this email.", { label: "Sign in", url }),
+  });
+}
+
+/** Exchange a magic link for a session — or an MFA challenge when 2FA is on. */
+export async function completeMagicLink(token: string, meta: Meta) {
+  const userId = await consumeToken(token, "magic_login");
+  if (!userId) throw new HttpError(400, "This sign-in link is invalid or has expired. Request a new one.");
+  // Clicking the emailed link proves control of the address.
+  await sql`update users set email_verified_at = coalesce(email_verified_at, now()) where id = ${userId}`;
+  if (await mfaEnabled(userId)) return { session: null, mfaChallenge: createMfaChallenge(userId), userId };
+  return { session: await createSession(userId, meta), mfaChallenge: null, userId };
 }
 
 export async function deleteAccount(userId: string, password: string) {

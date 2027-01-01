@@ -311,6 +311,21 @@ test.describe("escalation & outgoing webhooks", () => {
   });
 });
 
+test("magic-link sign-in through a real email", async ({ page, context }) => {
+  const email = await signUp(page);
+  await context.clearCookies();
+  await page.goto("/login");
+  await page.getByTestId("use-magic-link").click();
+  await page.fill("#magic-email", email);
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  await expect(page.getByTestId("magic-sent")).toBeVisible();
+  const mail = await waitForMail(email, /sign-in link/);
+  const link = mail.Text.match(/https?:\/\/\S+magic-link\?token=\S+/)![0];
+  await page.goto(link.replace(/^https?:\/\/[^/]+/, ""));
+  await page.getByTestId("magic-sign-in").click();
+  await page.waitForURL(/\/dashboard/);
+});
+
 test.describe("two-factor authentication", () => {
   test("set up 2FA, then sign in with a code from the authenticator", async ({ page, context }) => {
     const { totpAt, currentStep } = await import("../../server/src/auth/totp");

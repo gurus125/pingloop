@@ -75,7 +75,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] API-03 P1: Document the API versioning and deprecation policy.
 - [x] API-04 P1: Data export (GDPR): `GET /api/account/export` returns all of the user's data as JSON.
 - [x] API-05 P1: CSV export of message history.
-- [ ] API-06 P2: Personal API tokens (scoped) for automations.
+- [x] API-06 P2: Personal API tokens (scoped) for automations.
 - [x] API-07 P0: Validate IANA time zones server-side.
 - [x] API-08 P2: Outgoing webhooks to the user's systems (loop completed, reply received).
 - [x] API-09 P1: Consistent 404 for malformed IDs (no 500s); fuzz the endpoints.
@@ -89,7 +89,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] AUTH-05 P1: Password strength meter on signup, reset and change.
 - [x] AUTH-06 P1: Security emails: password changed, new sign-in.
 - [x] AUTH-07 P1: Show password toggle on all password fields.
-- [ ] AUTH-08 P2: Magic-link sign-in.
+- [x] AUTH-08 P2: Magic-link sign-in.
 
 ## 6. WhatsApp (WA)
 - [x] WA-01 P0: Fetch approved templates from the WABA API and pick from a list in Settings.

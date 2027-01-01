@@ -105,6 +105,21 @@ export default async function authRoutes(app: FastifyInstance) {
     return { ok: true }; // same answer whether or not the account exists
   });
 
+  app.post("/magic-link", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (req) => {
+    const b = z.object({ email }).parse(req.body);
+    await auth.requestMagicLink(b.email);
+    return { ok: true }; // same answer whether or not the account exists
+  });
+
+  app.post("/magic-link/verify", { config: strict }, async (req, reply) => {
+    const b = z.object({ token: z.string().min(10).max(200) }).parse(req.body);
+    const r = await auth.completeMagicLink(b.token, meta(req));
+    if (!r.session) return { mfaRequired: true, mfaChallenge: r.mfaChallenge };
+    await audit(r.userId, "login_magic_link", req);
+    setSessionCookie(reply, r.session.token, r.session.expiresAt);
+    return { ok: true };
+  });
+
   app.post("/reset-password", { config: strict }, async (req, reply) => {
     const b = z.object({ token: z.string().min(10).max(200), password: z.string().max(200) }).parse(req.body);
     const session = await auth.resetPassword(b.token, b.password, meta(req));

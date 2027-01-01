@@ -202,6 +202,22 @@ describe("email change and security emails", () => {
   });
 });
 
+describe("magic-link sign-in", () => {
+  it("emails a single-use link that signs in, and answers identically for unknown emails", async () => {
+    const { email } = await register();
+    const before = outbox.length;
+    expect((await app.inject({ method: "POST", url: "/api/auth/magic-link", payload: { email }, remoteAddress: "10.5.0.1" })).json()).toEqual({ ok: true });
+    expect((await app.inject({ method: "POST", url: "/api/auth/magic-link", payload: { email: "nobody-zz@example.com" }, remoteAddress: "10.5.0.2" })).json()).toEqual({ ok: true });
+    const mail = outbox.slice(before).find((m) => m.to === email && /sign-in link/.test(m.subject))!;
+    const token = decodeURIComponent(mail.text.match(/magic-link\?token=([^\s]+)/)![1]);
+    const ok = await app.inject({ method: "POST", url: "/api/auth/magic-link/verify", payload: { token }, remoteAddress: "10.5.0.3" });
+    expect(ok.statusCode).toBe(200);
+    const cookie = cookieFrom(ok);
+    expect((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie } })).json().user.email_verified_at).not.toBeNull();
+    expect((await app.inject({ method: "POST", url: "/api/auth/magic-link/verify", payload: { token }, remoteAddress: "10.5.0.4" })).statusCode).toBe(400);
+  });
+});
+
 describe("personal API tokens", () => {
   it("are shown once, scoped, can't manage the account, and can be revoked", async () => {
     const { cookie } = await register();

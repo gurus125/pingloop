@@ -6,7 +6,7 @@ import { sessionCookieName } from "@shared/cookie";
 //    (401) → /auth/signout clears it.
 // 2) Content-Security-Policy with a per-request nonce (scripts must carry it).
 const SESSION_COOKIE = sessionCookieName();
-const PUBLIC = ["/", "/auth/signout", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/offline", "/privacy", "/terms", "/unsubscribe"];
+const PUBLIC = ["/", "/auth/signout", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/magic-link", "/offline", "/privacy", "/terms", "/unsubscribe"];
 
 function csp(nonce: string) {
   const dev = process.env.NODE_ENV === "development";

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { apiJson } from "@/lib/client-api";
 import { AuthCard, FormError } from "@/components/auth/auth-card";
 
-export function LoginForm({ next, initialError }: { next: string | null; initialError: string | null }) {
+export function LoginForm({ next, initialError, initialChallenge = null }: { next: string | null; initialError: string | null; initialChallenge?: string | null }) {
   const router = useRouter();
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
   const [email, setEmail] = useState("");
@@ -18,7 +18,18 @@ export function LoginForm({ next, initialError }: { next: string | null; initial
   const [error, setError] = useState<string | null>(initialError);
   const [loading, setLoading] = useState(false);
   // Two-factor step
-  const [mfaChallenge, setMfaChallenge] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<string | null>(initialChallenge);
+  const [magic, setMagic] = useState<"off" | "form" | "sent">("off");
+
+  async function sendMagicLink(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    const r = await apiJson("/api/auth/magic-link", "POST", { email: email.trim() });
+    setLoading(false);
+    if (!r.ok) return setError(r.data.error ?? "Could not send the link");
+    setMagic("sent");
+  }
   const [code, setCode] = useState("");
   const [useRecovery, setUseRecovery] = useState(false);
 
@@ -55,6 +66,32 @@ export function LoginForm({ next, initialError }: { next: string | null; initial
     }
     router.replace(safeNext);
     router.refresh();
+  }
+
+  if (magic !== "off") {
+    return (
+      <AuthCard title="Sign in with a link" subtitle={magic === "sent" ? undefined : "We'll email you a one-time sign-in link."}>
+        {magic === "sent" ? (
+          <p className="py-2 text-center text-sm text-muted-foreground" data-testid="magic-sent">
+            If an account exists for {email}, a sign-in link is on its way. It expires in 15 minutes.
+          </p>
+        ) : (
+          <form onSubmit={sendMagicLink} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="magic-email">Email</Label>
+              <Input id="magic-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
+            </div>
+            <FormError message={error} />
+            <Button type="submit" className="h-11 w-full text-[15px]" disabled={loading}>
+              {loading && <Loader2 className="animate-spin" />} Email me a link
+            </Button>
+          </form>
+        )}
+        <button type="button" onClick={() => setMagic("off")} className="mt-3 w-full text-center text-xs text-muted-foreground hover:text-foreground">
+          Use my password instead
+        </button>
+      </AuthCard>
+    );
   }
 
   if (mfaChallenge) {
@@ -127,6 +164,9 @@ export function LoginForm({ next, initialError }: { next: string | null; initial
         <Button type="submit" className="h-11 w-full text-[15px]" disabled={loading}>
           {loading && <Loader2 className="animate-spin" />} Sign in
         </Button>
+        <button type="button" onClick={() => setMagic("form")} className="w-full text-center text-xs text-muted-foreground hover:text-foreground" data-testid="use-magic-link">
+          Email me a sign-in link instead
+        </button>
       </form>
     </AuthCard>
   );

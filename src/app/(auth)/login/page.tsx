@@ -7,5 +7,11 @@ export const metadata: Metadata = { title: "Sign in" };
 // HTML chunk (no Suspense boundary → faster Largest Contentful Paint).
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const sp = await searchParams;
-  return <LoginForm next={typeof sp.next === "string" ? sp.next : null} initialError={typeof sp.error === "string" ? sp.error : null} />;
+  return (
+    <LoginForm
+      next={typeof sp.next === "string" ? sp.next : null}
+      initialError={typeof sp.error === "string" ? sp.error : null}
+      initialChallenge={typeof sp.mfa === "string" ? sp.mfa : null}
+    />
+  );
 }
