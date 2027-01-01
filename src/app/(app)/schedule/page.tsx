@@ -14,10 +14,14 @@ export const metadata: Metadata = { title: "Schedule" };
 
 const HORIZON_DAYS = 14;
 
+function horizonMs(days: number) {
+  return new Date().getTime() + days * 86400_000;
+}
+
 export default async function SchedulePage() {
   const [{ profile }, { items }] = await Promise.all([requireUser(), api<{ items: FollowupWithContact[] }>("/api/followups?filter=all&limit=500")]);
   const tz = profile.timezone;
-  const horizon = Date.now() + HORIZON_DAYS * 86400_000;
+  const horizon = horizonMs(HORIZON_DAYS);
 
   // Every projected send (not just the next one) for active loops within the horizon.
   const sends = items
