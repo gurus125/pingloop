@@ -9,6 +9,15 @@ export class HttpError extends Error {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Route param → UUID, or a 404 (malformed ids are simply "not found", never a 4xx validation error). */
+export function parseId(params: unknown, key = "id"): string {
+  const v = (params as Record<string, unknown> | null)?.[key];
+  if (typeof v !== "string" || !UUID_RE.test(v)) throw new HttpError(404, "Not found");
+  return v.toLowerCase();
+}
+
 /** Find or create the contact, then create the follow-up and schedule its first tick. */
 export async function createFollowup(userId: string, input: CreateFollowupInput): Promise<Followup> {
   const startAt = input.startAt && input.startAt.getTime() > Date.now() ? input.startAt : new Date();

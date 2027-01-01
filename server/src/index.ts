@@ -12,15 +12,22 @@ import { env } from "./env";
 import { migrate } from "./migrate";
 import { closeSql } from "./db";
 import { closeQueue } from "./engine/queue";
+import { logger } from "./logger";
+import { assertConfig } from "./config-check";
+import { VERSION } from "./version";
 
 async function main() {
-  if (process.env.MIGRATE_ON_START !== "false") await migrate((m) => console.log("[migrate]", m));
+  assertConfig("api", logger);
+  if (process.env.MIGRATE_ON_START !== "false") await migrate((m) => logger.info({ component: "migrate" }, m));
   const app = await buildApp({ logger: true });
   await app.listen({ port: env.apiPort, host: process.env.API_HOST ?? "0.0.0.0" });
-  console.log(`[api] PingLoop API listening on :${env.apiPort}`);
+  logger.info({ port: env.apiPort, version: VERSION }, "PingLoop API listening");
+  let closing = false;
   const shutdown = async (sig: string) => {
-    console.log(`[api] ${sig}, shutting down`);
-    await app.close();
+    if (closing) return;
+    closing = true;
+    logger.info({ sig }, "shutting down API (draining connections)");
+    await app.close(); // stops accepting, waits for in-flight requests
     await closeQueue();
     await closeSql();
     process.exit(0);
@@ -30,6 +37,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error("[api] fatal:", e);
+  logger.fatal({ err: (e as Error).message }, "API failed to start");
   process.exit(1);
 });

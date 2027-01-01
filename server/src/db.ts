@@ -1,9 +1,8 @@
 import postgres from "postgres";
 import { env } from "./env";
 
-// Privileged Postgres connection (bypasses RLS). Every query issued through it
-// MUST be scoped by user_id unless it is engine/webhook code that resolves the
-// owner itself. Reused across hot reloads in dev.
+// The API's only database connection. Every query issued through it MUST be scoped by
+// user_id unless it is engine/webhook code that resolves the owner itself.
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -19,6 +18,17 @@ function create(): Sql {
     prepare: !pooled, // transaction poolers cannot use prepared statements
     transform: { undefined: null },
     onnotice: () => {},
+    // Server-side guards against runaway queries and leaked transactions. Transaction poolers
+    // (pgbouncer/Supavisor) reject startup parameters, so set them per role there instead.
+    ...(pooled
+      ? {}
+      : {
+          connection: {
+            application_name: process.env.SERVICE_NAME ?? "pingloop",
+            statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS ?? 15_000),
+            idle_in_transaction_session_timeout: Number(process.env.DB_IDLE_TX_TIMEOUT_MS ?? 30_000),
+          },
+        }),
   });
 }
 

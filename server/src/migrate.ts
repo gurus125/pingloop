@@ -15,6 +15,16 @@ import { getSql } from "./db";
 const HERE = typeof __dirname !== "undefined" ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = process.env.MIGRATIONS_DIR ?? path.resolve(HERE, "../migrations");
 
+/** Migration files present on disk that the database hasn't applied yet. */
+export async function pendingMigrations(): Promise<string[]> {
+  const sql = getSql();
+  const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql")).sort();
+  const [exists] = await sql<{ t: string | null }[]>`select to_regclass('public.schema_migrations')::text as t`;
+  if (!exists?.t) return files;
+  const done = new Set((await sql<{ name: string }[]>`select name from schema_migrations`).map((r) => r.name));
+  return files.filter((f) => !done.has(f));
+}
+
 export async function migrate(log: (m: string) => void = console.log): Promise<string[]> {
   const sql = getSql();
   const applied: string[] = [];

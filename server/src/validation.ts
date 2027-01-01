@@ -115,9 +115,18 @@ export const emailIntegrationSchema = z.object({
   resendApiKey: z.string().trim().max(256).optional(),
 });
 
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const profileSchema = z.object({
   fullName: z.string().trim().max(120).optional().nullable(),
-  timezone: z.string().trim().max(64),
+  timezone: z.string().trim().max(64).refine(isValidTimeZone, "Unknown time zone"),
   defaultChannels: z.array(channelSchema).min(1).max(2).optional(),
   defaultIntervalMinutes: z.number().int().min(1).max(525600).optional(),
 });

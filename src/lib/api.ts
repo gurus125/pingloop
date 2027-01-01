@@ -27,16 +27,23 @@ export async function api<T>(path: string, init: RequestInit & { allow404?: bool
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   const h = await headers();
-  const res = await fetch(`${BACKEND}${path}`, {
-    ...init,
-    cache: "no-store",
-    headers: {
-      ...(init.headers ?? {}),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      "x-forwarded-for": h.get("x-forwarded-for") ?? "",
-      ...(init.body ? { "content-type": "application/json" } : {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BACKEND}${path}`, {
+      ...init,
+      cache: "no-store",
+      headers: {
+        ...(init.headers ?? {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        "x-forwarded-for": h.get("x-forwarded-for") ?? "",
+        ...(init.body ? { "content-type": "application/json" } : {}),
+      },
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    // Network error / timeout talking to the API → the friendly error screen (app)/error.tsx.
+    throw new ApiError(503, "PingLoop's server can't be reached right now. Your follow-ups keep running — try again in a moment.");
+  }
   if (res.status === 401) redirect("/auth/signout");
   if (res.status === 404 && !init.allow404) notFound();
   const text = await res.text();

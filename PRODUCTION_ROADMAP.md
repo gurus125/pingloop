@@ -1,6 +1,6 @@
 # PingLoop — Production Readiness Roadmap
 
-**125 tasks across 14 workstreams.** Priorities:
+**131 tasks across 14 workstreams.** Priorities:
 - **P0**: must have before real users.
 - **P1**: should have for launch.
 - **P2**: after launch.
@@ -21,65 +21,65 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 ---
 
 ## 1. Security (SEC)
-- [ ] SEC-01 P0: Web security headers: CSP, HSTS, Permissions-Policy, frame-ancestors, COOP.
-- [ ] SEC-02 P0: API security headers, with `Cache-Control: no-store` on all user data and auth responses.
-- [ ] SEC-03 P0: Fail fast at boot when production config is unsafe (no `ENCRYPTION_KEY`, http `APP_URL`, short `CRON_SECRET`, missing `SMTP_URL`).
-- [ ] SEC-04 P0: Webhook replay protection: de-duplicate identical webhook deliveries (hash of body + signature).
-- [ ] SEC-05 P0: SSRF guard: user-supplied SMTP hosts may not resolve to private, loopback or link-local addresses in production.
+- [x] SEC-01 P0: Web security headers: CSP, HSTS, Permissions-Policy, frame-ancestors, COOP.
+- [x] SEC-02 P0: API security headers, with `Cache-Control: no-store` on all user data and auth responses.
+- [x] SEC-03 P0: Fail fast at boot when production config is unsafe (no `ENCRYPTION_KEY`, http `APP_URL`, short `CRON_SECRET`, missing `SMTP_URL`).
+- [x] SEC-04 P0: Webhook replay protection: de-duplicate identical webhook deliveries (hash of body + signature).
+- [x] SEC-05 P0: SSRF guard: user-supplied SMTP hosts may not resolve to private, loopback or link-local addresses in production.
 - [ ] SEC-06 P1: Encryption-key rotation: key ID in the ciphertext (`v2`), plus `ENCRYPTION_KEY_PREVIOUS` for decrypt and a re-encrypt command.
 - [ ] SEC-07 P1: Active sessions: list devices and revoke one or all others (API + UI).
 - [ ] SEC-08 P2: Re-authentication (password prompt) before changing channel credentials.
-- [ ] SEC-09 P0: Tight per-route body limits; reject oversized payloads early.
+- [x] SEC-09 P0: Tight per-route body limits; reject oversized payloads early.
 - [ ] SEC-10 P1: Security audit log (login, failed login, password change/reset, session revoke, integration change).
-- [ ] SEC-11 P0: `npm audit`: fix or document every high/critical advisory.
+- [x] SEC-11 P0: `npm audit`: fix or document every high/critical advisory.
 - [ ] SEC-12 P2: Optional breached-password check (HIBP k-anonymity), off by default.
-- [ ] SEC-13 P0: Redact secrets from logs (authorization, cookie, tokens, passwords, SMTP credentials).
+- [x] SEC-13 P0: Redact secrets from logs (authorization, cookie, tokens, passwords, SMTP credentials).
 - [ ] SEC-14 P1: Review constant-time comparisons and input length limits for every token and secret.
 - [ ] SEC-15 P0: Per-user rate limits on creating loops and on test sends (spam prevention).
 - [ ] SEC-16 P0: Daily send cap and max active loops per user (configurable).
 - [ ] SEC-17 P1: Require a verified email before switching any channel to Live.
 - [ ] SEC-18 P2: Two-factor authentication (TOTP) with recovery codes.
-- [ ] SEC-19 P0: Stricter CSRF: also check `Sec-Fetch-Site`; reject cross-site cookie writes that lack an Origin.
+- [x] SEC-19 P0: Stricter CSRF: also check `Sec-Fetch-Site`; reject cross-site cookie writes that lack an Origin.
 - [ ] SEC-20 P1: `__Host-` cookie prefix in production.
 
 ## 2. Follow-up engine (ENG)
-- [ ] ENG-01 P0: Graceful worker shutdown: finish in-flight jobs, release leases.
+- [x] ENG-01 P0: Graceful worker shutdown: finish in-flight jobs, release leases.
 - [ ] ENG-02 P1: Quiet hours: never send inside the user's do-not-disturb window (their time zone); defer to the window's end.
 - [ ] ENG-03 P1: Optional business-days-only cadence (skip Saturday/Sunday).
 - [ ] ENG-04 P0: Opt-out: a reply of STOP / UNSUBSCRIBE (and common variants) stops every loop to that contact and blocks future sends.
 - [ ] ENG-05 P1: Suppression list per user (opted-out numbers, hard-bounced emails) enforced at send time.
 - [ ] ENG-06 P1: `Idempotency-Key` on POST /followups so retried mobile requests can't create duplicates.
 - [ ] ENG-07 P1: Failed-job visibility: surface permanently failed jobs and their reasons.
-- [ ] ENG-08 P0: Worker heartbeat in the DB; readiness reports a stale or missing worker.
+- [x] ENG-08 P0: Worker heartbeat in the DB; readiness reports a stale or missing worker.
 - [ ] ENG-09 P1: Message variables: `{{name}}`, `{{first_name}}` rendered per contact (with a preview).
 - [ ] ENG-10 P2: Channel escalation (e.g. WhatsApp first, email after N attempts).
 - [ ] ENG-11 P1: Time-zone-correct deadline and start pickers, with the zone shown explicitly.
 - [ ] ENG-12 P1: Per-provider throughput limiter (BullMQ limiter) to respect WhatsApp tiers and SMTP limits.
-- [ ] ENG-13 P1: Jitter on retries and sweeps to avoid a thundering herd.
+- [~] ENG-13 P1: Jitter on retries and sweeps to avoid a thundering herd.
 - [ ] ENG-14 P2: Bulk import (CSV of contacts and messages → loops).
 - [ ] ENG-15 P1: Duplicate / "follow up again" from any loop.
 
 ## 3. Database (DB)
-- [ ] DB-01 P0: Statement and idle-in-transaction timeouts; pool sizing per process.
+- [x] DB-01 P0: Statement and idle-in-transaction timeouts; pool sizing per process.
 - [ ] DB-02 P0: Check hot queries with EXPLAIN (due sweep, lists, history); add missing indexes.
-- [ ] DB-03 P1: Retention job: purge `webhook_events` older than 30 days and `message_events` older than 180 days (configurable).
+- [x] DB-03 P1: Retention job: purge `webhook_events` older than 30 days and `message_events` older than 180 days (configurable).
 - [ ] DB-04 P1: Backup and restore runbook + `pg_dump` script.
-- [ ] DB-05 P0: Migration 002 for the new features (opt-outs, audit log, idempotency, heartbeat, quiet hours, templates).
+- [x] DB-05 P0: Migration 002 for the new features (opt-outs, audit log, idempotency, heartbeat, quiet hours, templates).
 - [ ] DB-06 P2: Soft delete with undo for loops.
 - [ ] DB-07 P1: Demo seed script.
 - [ ] DB-08 P1: Cursor pagination for history and loop lists.
 
 ## 4. API (API)
-- [ ] API-01 P0: Request IDs (`x-request-id`) in every response and log line; consistent error envelope.
+- [x] API-01 P0: Request IDs (`x-request-id`) in every response and log line; consistent error envelope.
 - [ ] API-02 P1: OpenAPI document served at `/api/docs.json`.
 - [ ] API-03 P1: Document the API versioning and deprecation policy.
 - [ ] API-04 P1: Data export (GDPR): `GET /api/account/export` returns all of the user's data as JSON.
 - [ ] API-05 P1: CSV export of message history.
 - [ ] API-06 P2: Personal API tokens (scoped) for automations.
-- [ ] API-07 P0: Validate IANA time zones server-side.
+- [x] API-07 P0: Validate IANA time zones server-side.
 - [ ] API-08 P2: Outgoing webhooks to the user's systems (loop completed, reply received).
-- [ ] API-09 P1: Consistent 404 for malformed IDs (no 500s); fuzz the endpoints.
-- [ ] API-10 P1: Graceful handling of `BACKEND_URL` downtime in the web app (friendly error page, not a crash).
+- [x] API-09 P1: Consistent 404 for malformed IDs (no 500s); fuzz the endpoints.
+- [x] API-10 P1: Graceful handling of `BACKEND_URL` downtime in the web app (friendly error page, not a crash).
 
 ## 5. Authentication and account (AUTH)
 - [ ] AUTH-01 P1: "Verify your email" banner with resend.
@@ -112,8 +112,8 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] EM-07 P1: Email preview in the composer.
 
 ## 8. Frontend and product (UI)
-- [ ] UI-01 P0: Styled error boundaries (`error.tsx`, `global-error.tsx`) and a 404 page.
-- [ ] UI-02 P0: Route loading skeletons (`loading.tsx`) for every app screen.
+- [x] UI-01 P0: Styled error boundaries (`error.tsx`, `global-error.tsx`) and a 404 page.
+- [x] UI-02 P0: Route loading skeletons (`loading.tsx`) for every app screen.
 - [ ] UI-03 P1: Onboarding checklist on the dashboard (verify email, connect a channel, first loop).
 - [ ] UI-04 P1: Optimistic pause/resume with rollback on error.
 - [ ] UI-05 P1: Saved message templates (reuse in the composer).
@@ -144,8 +144,8 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] PERF-04 P2: Load test: 10,000 loops due at once, no duplicates and bounded latency.
 
 ## 11. Operations and observability (OPS)
-- [ ] OPS-01 P0: Structured JSON logs (pino) with request IDs and redaction, for the API and the worker.
-- [ ] OPS-02 P0: `/healthz` (liveness) and `/readyz` (readiness: DB, Redis, migrations, worker heartbeat).
+- [x] OPS-01 P0: Structured JSON logs (pino) with request IDs and redaction, for the API and the worker.
+- [x] OPS-02 P0: `/healthz` (liveness) and `/readyz` (readiness: DB, Redis, migrations, worker heartbeat).
 - [ ] OPS-03 P1: Prometheus `/metrics` (sends by channel/status, failures, queue depth, due backlog, HTTP latency), protected by a token.
 - [ ] OPS-04 P1: Optional error tracking hook (`SENTRY_DSN`).
 - [ ] OPS-05 P1: Alerting guide (worker down, backlog growing, failure spike).

@@ -11,6 +11,7 @@ import {
   deleteFollowup,
   applyFollowupAction,
   HttpError,
+  parseId,
   type FollowupListFilter,
 } from "../data/followups";
 import { getMessageEvents } from "../data/misc";
@@ -18,7 +19,6 @@ import { resolveChannel } from "../channels/integrations";
 import { recordInbound } from "../engine/inbound";
 
 const FILTERS = ["active", "scheduled", "paused", "completed", "attention", "all"];
-const idParam = z.object({ id: z.uuid("Not found") });
 
 export default async function followupRoutes(app: FastifyInstance) {
   app.get("/", async (req) => {
@@ -36,7 +36,7 @@ export default async function followupRoutes(app: FastifyInstance) {
   });
 
   app.get("/:id", async (req) => {
-    const { id } = idParam.parse(req.params);
+    const id = parseId(req.params);
     const data = await getFollowup(userId(req), id);
     if (!data) throw new HttpError(404, "Follow-up not found");
     const events = await getMessageEvents(userId(req), data.messages.map((m) => m.id));
@@ -46,18 +46,18 @@ export default async function followupRoutes(app: FastifyInstance) {
   });
 
   app.patch("/:id", async (req) => {
-    const { id } = idParam.parse(req.params);
+    const id = parseId(req.params);
     return { followup: await updateFollowup(userId(req), id, updateFollowupSchema.parse(req.body)) };
   });
 
   app.delete("/:id", async (req) => {
-    const { id } = idParam.parse(req.params);
+    const id = parseId(req.params);
     await deleteFollowup(userId(req), id);
     return { ok: true };
   });
 
   app.post("/:id/actions", async (req) => {
-    const { id } = idParam.parse(req.params);
+    const id = parseId(req.params);
     const { action } = followupActionSchema.parse(req.body);
     return { followup: await applyFollowupAction(userId(req), id, action) };
   });
@@ -68,7 +68,7 @@ export default async function followupRoutes(app: FastifyInstance) {
    * real conversation. Stored with is_mock = true and labelled in the UI.
    */
   app.post("/:id/simulate-reply", async (req) => {
-    const { id } = idParam.parse(req.params);
+    const id = parseId(req.params);
     const { channel, body } = z.object({ channel: z.enum(["whatsapp", "email"]), body: z.string().trim().min(1).max(2000) }).parse(req.body);
     const uid = userId(req);
     const data = await getFollowup(uid, id);

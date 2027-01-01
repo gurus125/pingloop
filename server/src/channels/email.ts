@@ -5,6 +5,7 @@ import nodemailer from "nodemailer";
 import { SendError, type SendResult } from "./types";
 import { hmacSha256Hex, safeEqual } from "../crypto";
 import { createHmac } from "node:crypto";
+import { vetOutboundHost, UnsafeHostError } from "../net-guard";
 
 export interface EmailConfig {
   provider: "smtp" | "resend";
@@ -58,14 +59,18 @@ function htmlFromText(text: string): string {
 
 const transports = new Map<string, ReturnType<typeof nodemailer.createTransport>>();
 
-function smtpTransport(cfg: EmailConfig) {
-  const key = `${cfg.smtpHost}:${cfg.smtpPort}:${cfg.smtpUser}:${cfg.smtpSecure}`;
+async function smtpTransport(cfg: EmailConfig) {
+  const port = cfg.smtpPort ?? 587;
+  // SSRF guard: refuse private/internal targets in production and pin the vetted IP.
+  const vetted = await vetOutboundHost(cfg.smtpHost ?? "", port);
+  const key = `${cfg.smtpHost}:${vetted.address}:${port}:${cfg.smtpUser}:${cfg.smtpSecure}`;
   let t = transports.get(key);
   if (!t) {
     t = nodemailer.createTransport({
-      host: cfg.smtpHost,
-      port: cfg.smtpPort ?? 587,
-      secure: cfg.smtpSecure ?? cfg.smtpPort === 465,
+      host: vetted.address,
+      ...(vetted.pinned ? { tls: { servername: cfg.smtpHost } } : {}),
+      port,
+      secure: cfg.smtpSecure ?? port === 465,
       auth: cfg.smtpUser ? { user: cfg.smtpUser, pass: cfg.smtpPassword ?? "" } : undefined,
       connectionTimeout: 15_000,
       greetingTimeout: 10_000,
@@ -121,7 +126,7 @@ export async function sendEmail(cfg: EmailConfig, input: EmailSendInput, fetchIm
 
   if (!cfg.smtpHost) throw new SendError("SMTP host is not configured", false, "config");
   try {
-    const info = await smtpTransport(cfg).sendMail({
+    const info = await (await smtpTransport(cfg)).sendMail({
       from: fromHeader(cfg),
       to,
       replyTo: cfg.replyTo || undefined,
@@ -138,6 +143,7 @@ export async function sendEmail(cfg: EmailConfig, input: EmailSendInput, fetchIm
     return { providerMessageId: mid, provider: "smtp", status: "sent" };
   } catch (e) {
     if (e instanceof SendError) throw e;
+    if (e instanceof UnsafeHostError) throw new SendError(e.message, false, "unsafe_host");
     const err = e as { code?: string; responseCode?: number; message: string };
     const transient =
       (err.responseCode !== undefined && err.responseCode >= 400 && err.responseCode < 500) ||
@@ -163,7 +169,7 @@ export async function verifyEmailConfig(cfg: EmailConfig): Promise<{ ok: true } 
       return res.ok ? { ok: true } : { ok: false, error: `Resend HTTP ${res.status}` };
     }
     if (!cfg.smtpHost) return { ok: false, error: "SMTP host is not configured" };
-    await smtpTransport(cfg).verify();
+    await (await smtpTransport(cfg)).verify();
     return { ok: true };
   } catch (e) {
     return { ok: false, error: (e as Error).message };

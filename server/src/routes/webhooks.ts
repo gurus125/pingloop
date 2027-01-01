@@ -9,6 +9,23 @@ import { findWhatsAppIntegrationsByPhoneNumberId, getSecrets, type WhatsAppSecre
 import { normalizeInboundEmail } from "../channels/inbound-email";
 import { verifySvixSignature } from "../channels/email";
 import { applyStatusUpdate, recordInbound } from "../engine/inbound";
+import { sha256 } from "../auth/tokens";
+
+/**
+ * Log a webhook delivery. Replays of an identical body that was already processed are
+ * reported as duplicates (and acknowledged without work); a failed earlier attempt is retried.
+ */
+async function logWebhook(source: string, raw: string, payload: unknown, signatureValid: boolean | null) {
+  const hash = sha256(`${source}:${raw}`);
+  const [row] = await sql<{ id: number }[]>`
+    insert into webhook_events (source, signature_valid, payload, body_hash)
+    values (${source}, ${signatureValid}, ${sql.json((payload ?? {}) as never)}, ${hash})
+    on conflict (source, body_hash) where body_hash is not null do nothing
+    returning id`;
+  if (row) return { id: row.id, duplicate: false };
+  const [prev] = await sql<{ id: number; processed: boolean }[]>`select id, processed from webhook_events where source = ${source} and body_hash = ${hash}`;
+  return { id: prev.id, duplicate: prev.processed };
+}
 
 const RESEND_MAP: Record<string, "sent" | "delivered" | "read" | "failed" | undefined> = {
   "email.sent": "sent",
@@ -50,10 +67,12 @@ export default async function webhookRoutes(app: FastifyInstance) {
     }
     const signature = req.headers["x-hub-signature-256"] as string | undefined;
     const valid = candidates.length ? candidates.some((s) => verifyMetaSignature(raw, signature ?? null, s)) : null;
-    const [log] = await sql<{ id: number }[]>`
-      insert into webhook_events (source, signature_valid, payload) values ('whatsapp', ${valid}, ${sql.json((body ?? {}) as never)}) returning id`;
-
-    if (valid === false) return reply.status(401).send({ error: "invalid signature" });
+    if (valid === false) {
+      await sql`insert into webhook_events (source, signature_valid, payload, error) values ('whatsapp', false, ${sql.json((body ?? {}) as never)}, 'invalid signature')`;
+      return reply.status(401).send({ error: "invalid signature" });
+    }
+    const log = await logWebhook("whatsapp", raw, body, valid);
+    if (log.duplicate) return { ok: true, duplicate: true };
     if (valid === null && env.isProd) {
       await sql`update webhook_events set error = 'No app secret configured; payload ignored' where id = ${log.id}`;
       return reply.status(401).send({ error: "app secret not configured" });
@@ -107,8 +126,12 @@ export default async function webhookRoutes(app: FastifyInstance) {
       secret,
     );
     const body = (req.body ?? {}) as { type?: string; created_at?: string; data?: { email_id?: string; bounce?: { message?: string } } };
-    await sql`insert into webhook_events (source, signature_valid, payload, processed) values ('resend', ${valid}, ${sql.json(body as never)}, ${valid})`;
-    if (!valid) return reply.status(401).send({ error: "invalid signature" });
+    if (!valid) {
+      await sql`insert into webhook_events (source, signature_valid, payload, error) values ('resend', false, ${sql.json(body as never)}, 'invalid signature')`;
+      return reply.status(401).send({ error: "invalid signature" });
+    }
+    const log = await logWebhook("resend", raw, body, true);
+    if (log.duplicate) return { ok: true, duplicate: true };
     const status = RESEND_MAP[body.type ?? ""];
     const id = body.data?.email_id;
     if (!status || !id) return { ok: true, ignored: body.type };
@@ -120,6 +143,7 @@ export default async function webhookRoutes(app: FastifyInstance) {
       errorCode: status === "failed" ? body.type : undefined,
       errorMessage: status === "failed" ? (body.data?.bounce?.message ?? `Resend reported ${body.type}`) : undefined,
     });
+    await sql`update webhook_events set processed = true, error = ${r === "unknown_message" ? "unknown message" : null} where id = ${log.id}`;
     return { ok: true, result: r };
   });
 
@@ -127,13 +151,13 @@ export default async function webhookRoutes(app: FastifyInstance) {
   await app.register(async (inbound) => {
     await inbound.register(formbody);
     await inbound.register(multipart, { attachFieldsToBody: "keyValues", limits: { fileSize: 1, files: 0 } });
-    inbound.post("/email/inbound", async (req, reply) => {
+    inbound.post("/email/inbound", { bodyLimit: 5 * 1024 * 1024 }, async (req, reply) => {
       const secret = env.emailInboundSecret;
       const given = ((req.query as Record<string, string>)?.secret ?? (req.headers["x-pingloop-secret"] as string) ?? "").toString();
       if (!secret || !safeEqual(given, secret)) return reply.status(401).send({ error: "Unauthorized" });
       const payload = (req.body ?? {}) as Record<string, unknown>;
-      const [log] = await sql<{ id: number }[]>`
-        insert into webhook_events (source, signature_valid, payload) values ('email_inbound', true, ${sql.json(payload as never)}) returning id`;
+      const log = await logWebhook("email_inbound", req.rawBody ?? JSON.stringify(payload), payload, true);
+      if (log.duplicate) return { ok: true, duplicate: true };
       const mail = normalizeInboundEmail(payload);
       if (!mail) {
         await sql`update webhook_events set error = 'could not parse sender' where id = ${log.id}`;

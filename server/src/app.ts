@@ -1,4 +1,6 @@
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import { randomUUID } from "node:crypto";
+import { logger } from "./logger";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
@@ -52,10 +54,14 @@ export async function authenticate(req: FastifyRequest) {
   const { token, via } = bearerOrCookie(req);
   const session = await getSession(token);
   if (!session) throw new HttpError(401, "Not signed in");
-  // CSRF: cookie-authenticated writes must come from one of our origins.
+  // CSRF: cookie-authenticated writes must come from one of our origins. Browsers send Origin
+  // on every cross-origin POST; Sec-Fetch-Site catches the remaining cases. Bearer-token
+  // clients aren't exposed to CSRF (the token isn't sent automatically).
   if (via === "cookie" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     const origin = req.headers.origin;
+    const site = req.headers["sec-fetch-site"];
     if (origin && !allowedOrigins().has(origin)) throw new HttpError(403, "Cross-site request blocked");
+    if (!origin && site === "cross-site") throw new HttpError(403, "Cross-site request blocked");
   }
   req.auth = session;
   req.authVia = via;
@@ -82,9 +88,30 @@ export function clearSessionCookie(reply: FastifyReply) {
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: opts.logger ? { level: env.isProd ? "info" : "warn" } : false,
+    ...(opts.logger ? { loggerInstance: logger.child({ component: "api" }) as unknown as FastifyBaseLogger } : { logger: false }),
+    disableRequestLogging: false,
     trustProxy: true,
-    bodyLimit: 1024 * 1024,
+    bodyLimit: 256 * 1024, // per-route overrides where larger bodies are legitimate
+    requestIdHeader: false,
+    // Accept a well-formed upstream request id (proxy/load balancer) or mint one.
+    genReqId: (req) => {
+      const h = req.headers["x-request-id"];
+      return typeof h === "string" && /^[A-Za-z0-9._:-]{8,80}$/.test(h) ? h : randomUUID();
+    },
+  });
+
+  // Security + caching headers on every API response.
+  app.addHook("onSend", async (req, reply, payload) => {
+    reply.header("x-request-id", req.id);
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("x-frame-options", "DENY");
+    reply.header("referrer-policy", "no-referrer");
+    reply.header("cross-origin-resource-policy", "same-site");
+    reply.header("permissions-policy", "camera=(), microphone=(), geolocation=()");
+    if (env.appUrl.startsWith("https://")) reply.header("strict-transport-security", "max-age=63072000; includeSubDomains");
+    // User data and auth responses must never be cached by browsers or proxies.
+    if (!reply.hasHeader("cache-control")) reply.header("cache-control", "no-store");
+    return payload;
   });
 
   // JSON parser that keeps the raw body (needed for Meta/Resend signature checks).
@@ -112,27 +139,28 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     timeWindow: "1 minute",
     ...(redisAvailable() ? { redis: createRedis(false) } : {}),
     skipOnError: true,
-    allowList: (req) => req.url.startsWith("/api/webhooks/") || req.url === "/api/health",
+    allowList: (req) => req.url.startsWith("/api/webhooks/") || /^\/(api\/)?(health|healthz|readyz)(\?|$)/.test(req.url),
   });
 
-  app.setErrorHandler((err, _req, reply) => {
-    if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message, details: err.details });
+  app.setErrorHandler((err, req, reply) => {
+    const requestId = req.id;
+    if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message, details: err.details, requestId });
     if (err instanceof ZodError) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of err.issues) {
         const key = issue.path.join(".") || "_";
         if (!fieldErrors[key]) fieldErrors[key] = issue.message;
       }
-      return reply.status(422).send({ error: Object.values(fieldErrors)[0] ?? "Invalid input", fieldErrors });
+      return reply.status(422).send({ error: Object.values(fieldErrors)[0] ?? "Invalid input", fieldErrors, requestId });
     }
     const e = err as { statusCode?: number; message?: string };
-    if (e.statusCode === 429) return reply.status(429).send({ error: "Too many requests. Slow down and try again shortly." });
-    if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ error: e.message });
-    app.log.error(err);
-    console.error("[api] unhandled error", err);
-    return reply.status(500).send({ error: "Something went wrong" });
+    if (e.statusCode === 429) return reply.status(429).send({ error: "Too many requests. Slow down and try again shortly.", requestId });
+    if (e.statusCode === 413) return reply.status(413).send({ error: "Request body is too large.", requestId });
+    if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ error: e.message, requestId });
+    logger.error({ err, requestId, url: req.url, method: req.method }, "unhandled error");
+    return reply.status(500).send({ error: "Something went wrong", requestId });
   });
-  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: "Not found" }));
+  app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: "Not found", requestId: req.id }));
 
   await app.register(authRoutes, { prefix: "/api/auth" });
   await app.register(webhookRoutes, { prefix: "/api/webhooks" });
@@ -144,9 +172,13 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(integrationRoutes, { prefix: "/api/integrations" });
     await protectedApp.register(miscRoutes, { prefix: "/api" });
   });
-  // Public health check (registered outside the protected scope).
-  const { healthHandler } = await import("./routes/misc");
+  // Public health checks (outside the protected scope).
+  const { healthHandler, livenessHandler, readinessHandler } = await import("./routes/misc");
   app.get("/api/health", healthHandler);
+  app.get("/healthz", livenessHandler);
+  app.get("/api/healthz", livenessHandler);
+  app.get("/readyz", readinessHandler);
+  app.get("/api/readyz", readinessHandler);
 
   return app;
 }
