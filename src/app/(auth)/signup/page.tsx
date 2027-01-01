@@ -60,6 +60,17 @@ export default function SignupPage() {
         <Button type="submit" className="h-11 w-full text-[15px]" disabled={loading}>
           {loading && <Loader2 className="animate-spin" />} Create account
         </Button>
+        <p className="text-center text-xs text-muted-foreground">
+          By creating an account you agree to the{" "}
+          <Link href="/terms" className="underline underline-offset-2">
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline underline-offset-2">
+            Privacy Policy
+          </Link>
+          , including messaging only people who have agreed to hear from you.
+        </p>
       </form>
     </AuthCard>
   );

@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { userId } from "../app";
+import { userId, rateKey } from "../app";
+import { sql } from "../db";
 import { createFollowupSchema, updateFollowupSchema, followupActionSchema } from "../validation";
 import {
   createFollowup,
@@ -29,10 +30,24 @@ export default async function followupRoutes(app: FastifyInstance) {
     return { items: await listFollowups(userId(req), filter, { q: q.q, contactId: q.contactId, limit: q.limit }) };
   });
 
-  app.post("/", async (req, reply) => {
+  // Idempotency-Key: a retried request (flaky mobile network) returns the original response
+  // instead of creating a second loop. Keys live 24h.
+  app.post("/", { config: { rateLimit: { max: 30, timeWindow: "1 minute", keyGenerator: rateKey } } }, async (req, reply) => {
+    const uid = userId(req);
+    const key = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].slice(0, 100) : null;
+    if (key) {
+      const [prev] = await sql<{ status_code: number; response: unknown }[]>`
+        select status_code, response from idempotency_keys where user_id = ${uid} and key = ${key} and created_at > now() - interval '24 hours'`;
+      if (prev) return reply.status(prev.status_code).header("idempotent-replayed", "true").send(prev.response);
+    }
     const input = createFollowupSchema.parse(req.body);
-    const followup = await createFollowup(userId(req), input);
-    return reply.status(201).send({ followup });
+    const followup = await createFollowup(uid, input);
+    const body = { followup };
+    if (key) {
+      await sql`insert into idempotency_keys (user_id, key, route, status_code, response)
+                values (${uid}, ${key}, 'POST /api/followups', 201, ${sql.json(JSON.parse(JSON.stringify(body)))}) on conflict do nothing`;
+    }
+    return reply.status(201).send(body);
   });
 
   app.get("/:id", async (req) => {
@@ -67,7 +82,7 @@ export default async function followupRoutes(app: FastifyInstance) {
    * without real credentials. Refused when the channel is live, so it can never fake a
    * real conversation. Stored with is_mock = true and labelled in the UI.
    */
-  app.post("/:id/simulate-reply", async (req) => {
+  app.post("/:id/simulate-reply", { config: { rateLimit: { max: 30, timeWindow: "1 minute", keyGenerator: rateKey } } }, async (req) => {
     const id = parseId(req.params);
     const { channel, body } = z.object({ channel: z.enum(["whatsapp", "email"]), body: z.string().trim().min(1).max(2000) }).parse(req.body);
     const uid = userId(req);

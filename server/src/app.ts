@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import { env } from "./env";
 import { HttpError } from "./data/followups";
 import { getSession, type SessionInfo } from "./auth/sessions";
+import { sha256 } from "./auth/tokens";
 import { createRedis, redisAvailable } from "./engine/queue";
 import authRoutes from "./routes/auth";
 import followupRoutes from "./routes/followups";
@@ -16,6 +17,8 @@ import miscRoutes from "./routes/misc";
 import integrationRoutes from "./routes/integrations";
 import webhookRoutes from "./routes/webhooks";
 import cronRoutes from "./routes/cron";
+import publicRoutes from "./routes/public";
+import suppressionRoutes from "./routes/suppressions";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -47,6 +50,15 @@ export function bearerOrCookie(req: FastifyRequest): { token: string | undefined
   const h = req.headers.authorization;
   if (h && /^bearer\s+/i.test(h)) return { token: h.replace(/^bearer\s+/i, "").trim(), via: "bearer" };
   return { token: req.cookies?.[env.sessionCookie], via: "cookie" };
+}
+
+/**
+ * Rate-limit key: the session (hashed) when present, otherwise the client IP. Lets per-route
+ * limits apply per user even behind shared NATs.
+ */
+export function rateKey(req: FastifyRequest): string {
+  const { token } = bearerOrCookie(req);
+  return token ? `s:${sha256(token).slice(0, 32)}` : `ip:${req.ip}`;
 }
 
 /** preHandler for protected routes. */
@@ -165,11 +177,13 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(authRoutes, { prefix: "/api/auth" });
   await app.register(webhookRoutes, { prefix: "/api/webhooks" });
   await app.register(cronRoutes, { prefix: "/api/cron" });
+  await app.register(publicRoutes, { prefix: "/api" });
   await app.register(async (protectedApp) => {
     protectedApp.addHook("preHandler", authenticate);
     await protectedApp.register(followupRoutes, { prefix: "/api/followups" });
     await protectedApp.register(contactRoutes, { prefix: "/api/contacts" });
     await protectedApp.register(integrationRoutes, { prefix: "/api/integrations" });
+    await protectedApp.register(suppressionRoutes, { prefix: "/api/suppressions" });
     await protectedApp.register(miscRoutes, { prefix: "/api" });
   });
   // Public health checks (outside the protected scope).

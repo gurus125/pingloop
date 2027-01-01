@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signUp, uniqueEmail, waitForMail, createLoop, PASSWORD, MAILPIT } from "./helpers";
+import { signUp, uniqueEmail, waitForMail, createLoop, verifyEmail, PASSWORD, MAILPIT } from "./helpers";
 
 test.describe("authentication", () => {
   test("redirects signed-out users to login, then back after sign-in", async ({ page }) => {
@@ -128,8 +128,11 @@ test.describe("follow-up loops", () => {
 
 test.describe("channels, contacts and history", () => {
   test("live email over SMTP actually delivers to the inbox (Mailpit)", async ({ page }) => {
-    await signUp(page);
+    const me = await signUp(page);
+    await expect(page.getByTestId("verify-banner")).toBeVisible();
+    await verifyEmail(page, me);
     await page.goto("/settings/integrations");
+    await expect(page.getByTestId("verify-banner")).toHaveCount(0);
     const card = page.getByTestId("email-card");
     await card.getByTestId("mode-live").click();
     await card.locator("#em-from").fill("sender@pingloop.test");
@@ -162,7 +165,8 @@ test.describe("channels, contacts and history", () => {
   });
 
   test("WhatsApp live mode requires an access token", async ({ page }) => {
-    await signUp(page);
+    const me = await signUp(page);
+    await verifyEmail(page, me);
     await page.goto("/settings/integrations");
     const card = page.getByTestId("whatsapp-card");
     await card.getByTestId("mode-live").click();
@@ -201,6 +205,26 @@ test.describe("channels, contacts and history", () => {
     await page.goto("/settings");
     await page.getByRole("radio", { name: "Dark" }).first().click();
     await expect(page.locator("html")).toHaveClass(/dark/);
+  });
+});
+
+test.describe("compliance", () => {
+  test("unverified accounts can't go live", async ({ page }) => {
+    await signUp(page);
+    await page.goto("/settings/integrations");
+    const card = page.getByTestId("email-card");
+    await card.getByTestId("mode-live").click();
+    await card.locator("#em-from").fill("x@pingloop.test");
+    await card.locator("#em-host").fill("127.0.0.1");
+    await card.getByTestId("save-email").click();
+    await expect(page.getByText("Confirm your email address before connecting")).toBeVisible();
+  });
+
+  test("privacy and terms pages are public", async ({ page }) => {
+    await page.goto("/privacy");
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+    await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
   });
 });
 

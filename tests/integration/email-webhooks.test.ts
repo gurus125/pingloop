@@ -215,11 +215,12 @@ describe("WhatsApp webhook route", () => {
   it("marks a message failed when WhatsApp reports failure", async () => {
     await saveIntegration(userId, "whatsapp", "live", { phoneNumberId: "555000111" }, { accessToken: "EAA" });
     const f = await createFollowup(userId, parse({ contactName: "Uma", phone: "+919800000009", channels: ["whatsapp"], initialMessage: "Hi", intervalMinutes: 60 }));
+    const wamid = `wamid.FAIL.${Date.now()}`; // unique per run: identical bodies are de-duplicated as replays
     await sql`insert into messages (user_id, followup_id, contact_id, direction, channel, kind, attempt_no, body, status, provider, provider_message_id)
-              values (${userId}, ${f.id}, ${f.contact_id}, 'outbound', 'whatsapp', 'initial', 1, 'Hi', 'sent', 'whatsapp_cloud', 'wamid.FAIL1')`;
+              values (${userId}, ${f.id}, ${f.contact_id}, 'outbound', 'whatsapp', 'initial', 1, 'Hi', 'sent', 'whatsapp_cloud', ${wamid})`;
     const body = JSON.stringify({
       object: "whatsapp_business_account",
-      entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: "555000111" }, statuses: [{ id: "wamid.FAIL1", status: "failed", timestamp: "1700000000", recipient_id: "919800000009", errors: [{ code: 131026, title: "Message undeliverable" }] }] } }] }],
+      entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: "555000111" }, statuses: [{ id: wamid, status: "failed", timestamp: "1700000000", recipient_id: "919800000009", errors: [{ code: 131026, title: "Message undeliverable" }] }] } }] }],
     });
     await waPost(new Request("http://x", { method: "POST", body, headers: { "x-hub-signature-256": sign(body) } }));
     const [m] = await msgs(f.id);

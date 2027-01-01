@@ -27,6 +27,20 @@ export interface EmailSendInput {
   subject: string;
   text: string;
   inReplyTo?: string | null; // previous Message-ID in the thread
+  signature?: string | null;
+  unsubscribe?: { pageUrl: string; oneClickUrl: string } | null;
+}
+
+/** Message body + optional signature + unsubscribe footer (text and HTML). */
+export function composeEmailBody(input: Pick<EmailSendInput, "text" | "signature" | "unsubscribe">): { text: string; html: string } {
+  let text = input.text;
+  if (input.signature?.trim()) text += `\n\n--\n${input.signature.trim()}`;
+  let html = htmlFromText(text);
+  if (input.unsubscribe) {
+    text += `\n\n—\nDon't want these follow-ups? Unsubscribe: ${input.unsubscribe.pageUrl}`;
+    html += `<p style="margin-top:24px;font-size:12px;color:#8a9490;font-family:sans-serif">Don't want these follow-ups? <a href="${input.unsubscribe.pageUrl.replace(/"/g, "&quot;")}" style="color:#8a9490">Unsubscribe</a></p>`;
+  }
+  return { text, html };
 }
 
 export function messageIdHeader(messageId: string, fromEmail: string): string {
@@ -85,6 +99,11 @@ export async function sendEmail(cfg: EmailConfig, input: EmailSendInput, fetchIm
   if (!cfg.fromEmail) throw new SendError("Email is not connected: no From address configured", false, "config");
   const mid = messageIdHeader(input.messageId, cfg.fromEmail);
   const headers: Record<string, string> = { "X-PingLoop-Message-Id": input.messageId };
+  if (input.unsubscribe) {
+    headers["List-Unsubscribe"] = `<${input.unsubscribe.oneClickUrl}>`;
+    headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
+  }
+  const body = composeEmailBody(input);
   if (input.inReplyTo) {
     headers["In-Reply-To"] = input.inReplyTo;
     headers["References"] = input.inReplyTo;
@@ -106,8 +125,8 @@ export async function sendEmail(cfg: EmailConfig, input: EmailSendInput, fetchIm
           from: fromHeader(cfg),
           to: [to],
           subject: input.subject,
-          text: input.text,
-          html: htmlFromText(input.text),
+          text: body.text,
+          html: body.html,
           reply_to: cfg.replyTo || undefined,
           headers: { ...headers, "Message-ID": mid },
         }),
@@ -131,8 +150,8 @@ export async function sendEmail(cfg: EmailConfig, input: EmailSendInput, fetchIm
       to,
       replyTo: cfg.replyTo || undefined,
       subject: input.subject,
-      text: input.text,
-      html: htmlFromText(input.text),
+      text: body.text,
+      html: body.html,
       messageId: mid,
       headers,
     });

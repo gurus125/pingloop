@@ -107,7 +107,11 @@ export default function Landing() {
       <footer className="border-t">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-6 text-xs text-muted-foreground">
           <span>© {new Date().getFullYear()} PingLoop</span>
-          <span>WhatsApp is a trademark of Meta Platforms, Inc.</span>
+          <span className="flex gap-4">
+            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
+            <span className="hidden sm:inline">WhatsApp is a trademark of Meta Platforms, Inc.</span>
+          </span>
         </div>
       </footer>
     </div>

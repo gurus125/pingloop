@@ -2,6 +2,11 @@ import { sql } from "../db";
 import type { CreateFollowupInput } from "../validation";
 import type { Followup, FollowupWithContact, Contact, Message } from "../../../shared/types";
 import { enqueueTick } from "../engine/queue";
+import { findSuppression, suppressionMessage } from "../engine/suppression";
+
+export function maxActiveLoops() {
+  return Number(process.env.MAX_ACTIVE_LOOPS_PER_USER ?? 500);
+}
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public details?: unknown) {
@@ -51,6 +56,19 @@ export async function createFollowup(userId: string, input: CreateFollowupInput)
       [contact] = await tx<Contact[]>`
         insert into contacts (user_id, name, phone, email)
         values (${userId}, ${input.contactName}, ${input.phone}, ${input.email}) returning *`;
+    }
+
+    // Compliance: refuse channels whose address opted out, unsubscribed or bounced.
+    for (const ch of input.channels) {
+      const s = await findSuppression(userId, ch, ch === "whatsapp" ? contact.phone : contact.email);
+      if (s) throw new HttpError(422, `Can't message ${contact.name} on ${ch === "whatsapp" ? "WhatsApp" : "email"}: ${suppressionMessage(s.reason)}`, { field: ch === "whatsapp" ? "phone" : "email", suppressed: true });
+    }
+
+    // Abuse guard: cap concurrently open loops per account.
+    const cap = maxActiveLoops();
+    if (cap > 0) {
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from followups where user_id = ${userId} and status in ('active','paused')`;
+      if (n >= cap) throw new HttpError(429, `You have ${n} open loops, the maximum for this account. Complete or cancel some first.`);
     }
 
     // Duplicate prevention: the same message to the same contact within 2 minutes is almost certainly a double tap.

@@ -25,6 +25,9 @@ const REASONS: Record<string, string> = {
   max_attempts: "All messages were sent without a reply.",
   first_attempt_failed: "The first message could not be sent on any channel. Check the contact details and channel settings.",
   repeated_failures: "Several attempts in a row failed to send. Check your channel settings.",
+  opted_out: "The contact replied STOP — they've opted out, so PingLoop won't message them on this channel again.",
+  unsubscribed: "The contact unsubscribed from your follow-up emails.",
+  bounced: "The email address bounced permanently, so it won't be emailed again.",
 };
 
 export default async function LoopPage({ params }: PageProps<"/loops/[id]">) {

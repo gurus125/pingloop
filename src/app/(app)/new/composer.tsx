@@ -124,6 +124,8 @@ export function Composer({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  // One key per compose session: a retried submit (flaky network) can't create a second loop.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const suggestions = useMemo(() => {
     const q = name.trim().toLowerCase();
@@ -166,7 +168,7 @@ export function Composer({
     try {
       const res = await fetch("/api/followups", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({
           contactId,
           contactName: name,

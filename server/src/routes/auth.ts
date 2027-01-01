@@ -2,9 +2,11 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { authenticate, clearSessionCookie, setSessionCookie, bearerOrCookie } from "../app";
 import * as auth from "../auth/service";
-import { deleteSession } from "../auth/sessions";
+import { deleteSession, getSession } from "../auth/sessions";
 import { getProfile } from "../data/misc";
 import { env } from "../env";
+import { audit } from "../audit";
+import { sql } from "../db";
 
 const strict = { rateLimit: { max: () => env.authRateLimit, timeWindow: "1 minute" } };
 const email = z.email("Enter a valid email address").max(254);
@@ -18,20 +20,32 @@ export default async function authRoutes(app: FastifyInstance) {
       .object({ email, password: z.string().max(200), name: z.string().trim().max(120).optional().nullable(), returnToken: z.boolean().optional() })
       .parse(req.body);
     const { user, session } = await auth.register(b, meta(req));
+    await audit(user.id, "register", req);
     setSessionCookie(reply, session.token, session.expiresAt);
     return reply.status(201).send({ user, expiresAt: session.expiresAt, ...(b.returnToken ? { token: session.token } : {}) });
   });
 
   app.post("/login", { config: strict }, async (req, reply) => {
     const b = z.object({ email, password: z.string().min(1).max(200), returnToken: z.boolean().optional() }).parse(req.body);
-    const { user, session } = await auth.login(b, meta(req));
+    let result: Awaited<ReturnType<typeof auth.login>>;
+    try {
+      result = await auth.login(b, meta(req));
+    } catch (e) {
+      const [u] = await sql<{ id: string }[]>`select id from users where email = ${b.email.trim().toLowerCase()}`;
+      await audit(u?.id ?? null, "login_failed", req, { email: b.email.trim().toLowerCase().slice(0, 254) });
+      throw e;
+    }
+    const { user, session } = result;
+    await audit(user.id, "login", req);
     setSessionCookie(reply, session.token, session.expiresAt);
     return { user, expiresAt: session.expiresAt, ...(b.returnToken ? { token: session.token } : {}) };
   });
 
   app.post("/logout", async (req, reply) => {
     const { token } = bearerOrCookie(req);
+    const current = await getSession(token);
     if (token) await deleteSession(token);
+    if (current) await audit(current.user.id, "logout", req);
     clearSessionCookie(reply);
     return { ok: true };
   });
@@ -50,6 +64,8 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post("/reset-password", { config: strict }, async (req, reply) => {
     const b = z.object({ token: z.string().min(10).max(200), password: z.string().max(200) }).parse(req.body);
     const session = await auth.resetPassword(b.token, b.password, meta(req));
+    const [s] = await sql<{ user_id: string }[]>`select user_id from sessions where id = ${session.sessionId}`;
+    await audit(s?.user_id ?? null, "password_reset", req);
     setSessionCookie(reply, session.token, session.expiresAt);
     return { ok: true };
   });
@@ -57,6 +73,7 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post("/change-password", { preHandler: authenticate, config: strict }, async (req) => {
     const b = z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().max(200) }).parse(req.body);
     await auth.changePassword(req.auth!.user.id, req.auth!.sessionId, b.currentPassword, b.newPassword);
+    await audit(req.auth!.user.id, "password_changed", req);
     return { ok: true };
   });
 

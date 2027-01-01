@@ -1,6 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { userId } from "../app";
+import { userId, rateKey } from "../app";
+import { audit } from "../audit";
+
+/** Going live requires a verified email (prevents throwaway accounts from sending). */
+function requireVerifiedForLive(req: import("fastify").FastifyRequest, mode: string) {
+  if (mode === "live" && process.env.REQUIRE_VERIFIED_EMAIL_FOR_LIVE !== "false" && !req.auth?.user.email_verified_at) {
+    throw new HttpError(403, "Confirm your email address before connecting a live channel. Check your inbox, or resend the link from the banner.", { code: "email_unverified" });
+  }
+}
 import { env } from "../env";
 import { sql } from "../db";
 import { HttpError } from "../data/followups";
@@ -46,6 +54,7 @@ export default async function integrationRoutes(app: FastifyInstance) {
     const uid = userId(req);
     if (type === "whatsapp") {
       const v = whatsappIntegrationSchema.parse(req.body);
+      requireVerifiedForLive(req, v.mode);
       if (v.mode === "live" && !v.phoneNumberId) throw new HttpError(422, "Phone number ID is required for live mode");
       if (v.useTemplate && !v.templateName) throw new HttpError(422, "Template name is required when templates are on");
       const row = await saveIntegration(
@@ -63,10 +72,12 @@ export default async function integrationRoutes(app: FastifyInstance) {
         },
         { accessToken: v.accessToken, appSecret: v.appSecret },
       );
+      await audit(uid, "integration_saved", req, { type, mode: v.mode, secretChanged: !!(v.accessToken || v.appSecret) });
       if (v.mode === "live" && !row.has_secret) throw new HttpError(422, "Saved, but an access token is required for live mode");
       return { ok: true, hasSecret: row.has_secret };
     }
     const v = emailIntegrationSchema.parse(req.body);
+    requireVerifiedForLive(req, v.mode);
     if (v.mode === "live" && !v.fromEmail) throw new HttpError(422, "From address is required for live mode");
     if (v.mode === "live" && v.provider === "smtp" && !v.smtpHost) throw new HttpError(422, "SMTP host is required");
     const row = await saveIntegration(
@@ -76,11 +87,12 @@ export default async function integrationRoutes(app: FastifyInstance) {
       { provider: v.provider, fromName: v.fromName, fromEmail: v.fromEmail, replyTo: v.replyTo, smtpHost: v.smtpHost, smtpPort: v.smtpPort, smtpSecure: v.smtpSecure, smtpUser: v.smtpUser },
       { smtpPassword: v.smtpPassword, resendApiKey: v.resendApiKey },
     );
+    await audit(uid, "integration_saved", req, { type, mode: v.mode, secretChanged: !!(v.smtpPassword || v.resendApiKey) });
     return { ok: true, hasSecret: row.has_secret };
   });
 
   /** Verify stored credentials and optionally send a real test message. */
-  app.post("/:type/test", async (req) => {
+  app.post("/:type/test", { config: { rateLimit: { max: 10, timeWindow: "1 minute", keyGenerator: rateKey } } }, async (req) => {
     const { type } = typeParam.parse(req.params);
     const uid = userId(req);
     const { to, message } = z.object({ to: z.string().trim().max(200).optional(), message: z.string().trim().max(1000).optional() }).parse(req.body ?? {});

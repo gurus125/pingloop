@@ -2,6 +2,7 @@
 import { sql } from "../db";
 import type { Channel, Message } from "../../../shared/types";
 import { logEvent } from "./core";
+import { isOptOutMessage, suppress, stopLoopsForAddress } from "./suppression";
 
 const RANK: Record<string, number> = { queued: 0, sending: 1, simulated: 1, sent: 2, delivered: 3, read: 4 };
 
@@ -28,6 +29,11 @@ export async function applyStatusUpdate(u: StatusUpdate): Promise<"updated" | "i
   });
 
   if (u.status === "failed") {
+    // Permanent email bounces and spam complaints: never email this address again.
+    if (msg.channel === "email" && msg.to_address && u.errorCode && /bounced|complained/.test(u.errorCode)) {
+      await suppress(msg.user_id, "email", msg.to_address, u.errorCode.includes("complained") ? "complaint" : "hard_bounce", u.errorMessage);
+      await stopLoopsForAddress(msg.user_id, "email", msg.to_address, "bounced");
+    }
     if (msg.status === "read" || msg.status === "failed") return "ignored";
     await sql`update messages set status = 'failed', failed_at = ${u.at},
                      error_code = ${u.errorCode ?? "provider_failed"}, error_message = ${u.errorMessage ?? "Provider reported delivery failure"}
@@ -71,6 +77,7 @@ export interface InboundResult {
   followupId?: string | null;
   completedFollowup?: boolean;
   duplicate?: boolean;
+  optedOut?: boolean;
 }
 
 export async function recordInbound(input: InboundInput): Promise<InboundResult> {
@@ -132,6 +139,19 @@ export async function recordInbound(input: InboundInput): Promise<InboundResult>
     returning id`;
   if (!msg) return { matched: true, duplicate: true };
   await logEvent(msg.id, userId!, "received", { from: input.fromAddress, sender_name: input.senderName ?? undefined, mock: input.isMock || undefined });
+
+  // WhatsApp 24h customer-service window starts at the contact's latest message.
+  if (input.channel === "whatsapp" && contactId && !input.isMock) {
+    await sql`update contacts set last_whatsapp_inbound_at = greatest(coalesce(last_whatsapp_inbound_at, ${at}), ${at}) where id = ${contactId}`;
+  }
+
+  // Opt-out ("STOP"): suppress the address and stop every open loop to it on this channel.
+  if (isOptOutMessage(input.body)) {
+    await suppress(userId!, input.channel, input.fromAddress, "opt_out", input.body.slice(0, 100));
+    await stopLoopsForAddress(userId!, input.channel, input.fromAddress, "opted_out");
+    await logEvent(msg.id, userId!, "opted_out", { channel: input.channel });
+    return { matched: true, messageId: msg.id, followupId, completedFollowup: false, optedOut: true };
+  }
 
   let completed = false;
   if (followupId) {

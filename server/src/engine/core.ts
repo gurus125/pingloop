@@ -24,6 +24,12 @@ import { resolveChannel } from "../channels/integrations";
 import { sendWhatsApp } from "../channels/whatsapp";
 import { sendEmail, messageIdHeader } from "../channels/email";
 import { SendError, type SendResult } from "../channels/types";
+import { findSuppression, suppressionMessage, suppress, stopLoopsForAddress, unsubscribeUrl, oneClickUnsubscribeUrl } from "./suppression";
+
+/** Rolling-24h cap on real (non-mock) outbound messages per user. 0 disables. */
+export function dailySendLimit() {
+  return Number(process.env.DAILY_SEND_LIMIT_PER_USER ?? 1000);
+}
 
 const LEASE_SECONDS = 120;
 
@@ -136,7 +142,7 @@ async function mockSend(): Promise<SendResult> {
   return { providerMessageId: `mock_${randomUUID()}`, provider: "mock", status: "simulated" };
 }
 
-export type DeliverResult = "sent" | "simulated" | "failed" | "retry" | "skipped";
+export type DeliverResult = "sent" | "simulated" | "failed" | "retry" | "skipped" | "deferred";
 
 /** Deliver one queued message through its channel. Safe to call repeatedly. */
 export async function deliverMessage(messageId: string): Promise<DeliverResult> {
@@ -171,9 +177,32 @@ export async function deliverMessage(messageId: string): Promise<DeliverResult> 
         "no_address",
       );
     }
+    // Compliance: never message an address that opted out, unsubscribed or bounced.
+    const suppressed = await findSuppression(msg.user_id, msg.channel, msg.to_address);
+    if (suppressed) throw new SendError(suppressionMessage(suppressed.reason), false, "suppressed");
+
     const resolved = await resolveChannel(msg.user_id, msg.channel);
     let result: SendResult;
     if (resolved.mode === "unavailable") throw new SendError(resolved.reason, false, "not_configured");
+
+    // Abuse guard: rolling daily cap on real sends. Over the cap the message waits an hour
+    // (not a failure, no retry consumed).
+    const cap = dailySendLimit();
+    if (resolved.mode === "live" && cap > 0) {
+      const [c] = await sql<{ n: number }[]>`
+        select count(*)::int as n from messages
+         where user_id = ${msg.user_id} and direction = 'outbound' and not is_mock
+           and status in ('sent','delivered','read') and sent_at > now() - interval '24 hours'`;
+      if (c.n >= cap) {
+        const at = new Date(Date.now() + 3600_000);
+        await sql`update messages set status = 'queued', next_retry_at = ${at}, error_code = 'daily_limit',
+                         error_message = ${`Daily limit of ${cap} messages reached; will retry automatically.`}
+                   where id = ${msg.id}`;
+        await logEvent(msg.id, msg.user_id, "deferred", { reason: "daily_limit", retry_at: at.toISOString() });
+        await enqueueDeliver(msg.id, msg.retry_count, at);
+        return "deferred";
+      }
+    }
     if (resolved.mode === "mock") {
       result = await mockSend();
     } else if (resolved.type === "whatsapp") {
@@ -189,6 +218,7 @@ export async function deliverMessage(messageId: string): Promise<DeliverResult> 
         if (prev) inReplyTo = messageIdHeader(prev.id, resolved.config.fromEmail);
       }
       const [contact] = msg.contact_id ? await sql<{ name: string }[]>`select name from contacts where id = ${msg.contact_id}` : [];
+      const [profile] = await sql<{ email_signature: string | null }[]>`select email_signature from profiles where id = ${msg.user_id}`;
       result = await sendEmail(resolved.config, {
         messageId: msg.id,
         to: msg.to_address,
@@ -196,6 +226,9 @@ export async function deliverMessage(messageId: string): Promise<DeliverResult> 
         subject: msg.subject || "Following up",
         text: msg.body,
         inReplyTo,
+        signature: profile?.email_signature ?? null,
+        // RFC 8058 one-click unsubscribe for automated follow-ups (not for one-off test sends).
+        unsubscribe: msg.kind === "test" ? null : { pageUrl: unsubscribeUrl(msg.user_id, msg.to_address), oneClickUrl: oneClickUnsubscribeUrl(msg.user_id, msg.to_address) },
       });
     }
 
@@ -228,10 +261,19 @@ export async function deliverMessage(messageId: string): Promise<DeliverResult> 
                  set status = 'failed', error_code = ${err.code}, error_message = ${err.message}, failed_at = now(),
                      next_retry_at = null
                where id = ${msg.id}`;
+    // A permanent "no such mailbox" style rejection is a hard bounce: stop emailing this address.
+    if (msg.channel === "email" && msg.to_address && isHardBounce(err)) {
+      await suppress(msg.user_id, "email", msg.to_address, "hard_bounce", err.message.slice(0, 300));
+      await stopLoopsForAddress(msg.user_id, "email", msg.to_address, "bounced");
+    }
     await logEvent(msg.id, msg.user_id, "failed", { error: err.message, code: err.code, retries: msg.retry_count });
     await updateFailureStreak(msg);
     return "failed";
   }
+}
+
+function isHardBounce(err: SendError): boolean {
+  return err.code === "rejected" || /^55[0-3]$/.test(err.code) || /\b55[0-3]\b.*(user|mailbox|recipient|address)/i.test(err.message);
 }
 
 /**

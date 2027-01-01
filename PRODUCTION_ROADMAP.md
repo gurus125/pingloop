@@ -30,14 +30,14 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] SEC-07 P1: Active sessions: list devices and revoke one or all others (API + UI).
 - [ ] SEC-08 P2: Re-authentication (password prompt) before changing channel credentials.
 - [x] SEC-09 P0: Tight per-route body limits; reject oversized payloads early.
-- [ ] SEC-10 P1: Security audit log (login, failed login, password change/reset, session revoke, integration change).
+- [x] SEC-10 P1: Security audit log (login, failed login, password change/reset, session revoke, integration change).
 - [x] SEC-11 P0: `npm audit`: fix or document every high/critical advisory.
 - [ ] SEC-12 P2: Optional breached-password check (HIBP k-anonymity), off by default.
 - [x] SEC-13 P0: Redact secrets from logs (authorization, cookie, tokens, passwords, SMTP credentials).
 - [ ] SEC-14 P1: Review constant-time comparisons and input length limits for every token and secret.
-- [ ] SEC-15 P0: Per-user rate limits on creating loops and on test sends (spam prevention).
-- [ ] SEC-16 P0: Daily send cap and max active loops per user (configurable).
-- [ ] SEC-17 P1: Require a verified email before switching any channel to Live.
+- [x] SEC-15 P0: Per-user rate limits on creating loops and on test sends (spam prevention).
+- [x] SEC-16 P0: Daily send cap and max active loops per user (configurable).
+- [x] SEC-17 P1: Require a verified email before switching any channel to Live.
 - [ ] SEC-18 P2: Two-factor authentication (TOTP) with recovery codes.
 - [x] SEC-19 P0: Stricter CSRF: also check `Sec-Fetch-Site`; reject cross-site cookie writes that lack an Origin.
 - [ ] SEC-20 P1: `__Host-` cookie prefix in production.
@@ -46,9 +46,9 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] ENG-01 P0: Graceful worker shutdown: finish in-flight jobs, release leases.
 - [ ] ENG-02 P1: Quiet hours: never send inside the user's do-not-disturb window (their time zone); defer to the window's end.
 - [ ] ENG-03 P1: Optional business-days-only cadence (skip Saturday/Sunday).
-- [ ] ENG-04 P0: Opt-out: a reply of STOP / UNSUBSCRIBE (and common variants) stops every loop to that contact and blocks future sends.
-- [ ] ENG-05 P1: Suppression list per user (opted-out numbers, hard-bounced emails) enforced at send time.
-- [ ] ENG-06 P1: `Idempotency-Key` on POST /followups so retried mobile requests can't create duplicates.
+- [x] ENG-04 P0: Opt-out: a reply of STOP / UNSUBSCRIBE (and common variants) stops every loop to that contact and blocks future sends.
+- [x] ENG-05 P1: Suppression list per user (opted-out numbers, hard-bounced emails) enforced at send time.
+- [x] ENG-06 P1: `Idempotency-Key` on POST /followups so retried mobile requests can't create duplicates.
 - [ ] ENG-07 P1: Failed-job visibility: surface permanently failed jobs and their reasons.
 - [x] ENG-08 P0: Worker heartbeat in the DB; readiness reports a stale or missing worker.
 - [ ] ENG-09 P1: Message variables: `{{name}}`, `{{first_name}}` rendered per contact (with a preview).
@@ -82,7 +82,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] API-10 P1: Graceful handling of `BACKEND_URL` downtime in the web app (friendly error page, not a crash).
 
 ## 5. Authentication and account (AUTH)
-- [ ] AUTH-01 P1: "Verify your email" banner with resend.
+- [x] AUTH-01 P1: "Verify your email" banner with resend.
 - [ ] AUTH-02 P1: Change email address with re-verification.
 - [ ] AUTH-03 P1: Delete-account UI (password-confirmed).
 - [ ] AUTH-04 P2: Sign in with Google.
@@ -94,7 +94,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 ## 6. WhatsApp (WA)
 - [ ] WA-01 P0: Fetch approved templates from the WABA API and pick from a list in Settings.
 - [ ] WA-02 P1: Templates with several variables (contact name + message).
-- [ ] WA-03 P1: Track the 24-hour customer-service window per contact; auto-use the template outside it.
+- [~] WA-03 P1: Track the 24-hour customer-service window per contact; auto-use the template outside it.
 - [ ] WA-04 P1: Handle account-level webhook errors and surface them on the Channels page.
 - [ ] WA-05 P2: Media attachments (image/PDF).
 - [ ] WA-06 P1: Mark inbound messages as read through the API.
@@ -103,9 +103,9 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] WA-09 P2: Quick-reply buttons ("Done ✅" / "Later") that complete or snooze the loop.
 
 ## 7. Email (EM)
-- [ ] EM-01 P0: One-click unsubscribe (RFC 8058 `List-Unsubscribe` + `List-Unsubscribe-Post`) plus a footer link.
-- [ ] EM-02 P0: Hard bounce / complaint → suppress the address and fail the loop with a clear reason.
-- [ ] EM-03 P1: Per-user email signature.
+- [x] EM-01 P0: One-click unsubscribe (RFC 8058 `List-Unsubscribe` + `List-Unsubscribe-Post`) plus a footer link.
+- [x] EM-02 P0: Hard bounce / complaint → suppress the address and fail the loop with a clear reason.
+- [~] EM-03 P1: Per-user email signature.
 - [ ] EM-04 P2: IMAP polling for replies (no inbound provider needed).
 - [ ] EM-05 P1: SPF/DKIM/DMARC deliverability guide.
 - [ ] EM-06 P2: Gmail / Outlook OAuth sending.
@@ -122,7 +122,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] UI-08 P1: Desktop keyboard shortcuts (`n` = new, `/` = search, `g h` = home).
 - [ ] UI-09 P1: Replies inbox on the dashboard (latest replies across loops).
 - [ ] UI-10 P2: Calendar view of scheduled sends.
-- [ ] UI-11 P0: Privacy policy and terms pages (required by Meta app review and Play Store).
+- [x] UI-11 P0: Privacy policy and terms pages (required by Meta app review and Play Store).
 - [ ] UI-12 P1: PWA offline page + service worker for installability.
 - [ ] UI-13 P1: Absolute timestamps on hover/long-press; show the time zone.
 - [ ] UI-14 P1: Pull-to-refresh on mobile lists.
@@ -160,7 +160,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] TEST-02 P1: Coverage report with thresholds in CI.
 - [ ] TEST-03 P1: Chaos tests: kill the worker mid-send, flush Redis → no duplicates, no lost loops.
 - [ ] TEST-04 P1: Webhook contract fixtures taken from Meta/Resend documentation.
-- [ ] TEST-05 P1: Tests for every new P0/P1 feature (opt-out, caps, quiet hours, variables, sessions, export).
+- [~] TEST-05 P1: Tests for every new P0/P1 feature (opt-out, caps, quiet hours, variables, sessions, export).
 
 ## 13. Android (AND)
 - [!] AND-01 P1: Run on an emulator/device. **Blocked here: no KVM.** Document the manual test plan.
@@ -175,6 +175,6 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 
 ## 14. Documentation and legal (DOC)
 - [ ] DOC-01 P1: Operator runbook (deploy, roll back, restore, rotate keys, incident checklist).
-- [ ] DOC-02 P1: Compliance notes (WhatsApp Business Policy opt-in requirements, CAN-SPAM/GDPR basics).
+- [~] DOC-02 P1: Compliance notes (WhatsApp Business Policy opt-in requirements, CAN-SPAM/GDPR basics).
 - [ ] DOC-03 P1: Architecture decision records (own backend, Postgres as truth, commit-then-send).
 - [ ] DOC-04 P1: Keep README, PROGRESS, TESTING and this roadmap current after each batch.

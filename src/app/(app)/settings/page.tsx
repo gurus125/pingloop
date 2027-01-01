@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Plug } from "lucide-react";
+import { Ban, ChevronRight, Plug } from "lucide-react";
 import { api, requireUser } from "@/lib/api";
 import type { IntegrationView } from "@shared/types";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
@@ -28,6 +28,17 @@ export default async function SettingsPage() {
             <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               WhatsApp: {chan("whatsapp")?.mode === "live" ? "Live" : <MockBadge />} · Email: {chan("email")?.mode === "live" ? "Live" : <MockBadge />}
             </span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
+
+        <Link href="/settings/do-not-contact" className="flex items-center gap-3 rounded-2xl border bg-card p-4 transition hover:bg-muted/40">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+            <Ban className="size-5" />
+          </span>
+          <span className="flex-1">
+            <span className="block font-medium">Do-not-contact list</span>
+            <span className="block text-xs text-muted-foreground">Opt-outs, unsubscribes and bounces — never messaged</span>
           </span>
           <ChevronRight className="size-4 text-muted-foreground" />
         </Link>

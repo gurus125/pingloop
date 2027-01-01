@@ -56,3 +56,12 @@ export async function createLoop(
   await page.waitForURL(/\/loops\/[0-9a-f-]{36}/);
   await expect(page.getByTestId("thread")).toBeVisible();
 }
+
+/** Confirm the account's email through the real verification email in Mailpit. */
+export async function verifyEmail(page: Page, email: string) {
+  const mail = await waitForMail(email, /Confirm your email/);
+  const link = mail.Text.match(/https?:\/\/\S+verify-email\?token=\S+/)![0];
+  await page.goto(link.replace(/^https?:\/\/[^/]+/, ""));
+  await page.getByRole("button", { name: "Confirm email" }).click();
+  await expect(page.getByText("Thanks — your email is confirmed.")).toBeVisible();
+}
