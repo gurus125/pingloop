@@ -6,7 +6,7 @@ import { sql } from "../db";
 import { safeEqual } from "../crypto";
 import { parseWhatsAppWebhook, verifyMetaSignature } from "../channels/whatsapp";
 import { findWhatsAppIntegrationsByPhoneNumberId, getSecrets, markIntegrationStatus, resolveChannel, type WhatsAppSecrets } from "../channels/integrations";
-import { markWhatsAppRead } from "../channels/whatsapp";
+import { markWhatsAppRead, quickReplyIntent } from "../channels/whatsapp";
 import { normalizeInboundEmail } from "../channels/inbound-email";
 import { verifySvixSignature } from "../channels/email";
 import { applyStatusUpdate, recordInbound } from "../engine/inbound";
@@ -111,6 +111,7 @@ export default async function webhookRoutes(app: FastifyInstance) {
           replyToProviderMessageId: m.contextMessageId,
           receivedAt: m.timestamp,
           senderName: m.profileName,
+          quickReply: quickReplyIntent(m),
         });
         results.push(`message:${r.matched ? "matched" : "unmatched"}${r.completedFollowup ? ":completed" : ""}`);
         // Blue ticks for the contact (best effort, doesn't affect processing).

@@ -238,6 +238,17 @@ export interface WaInboundMessage {
   text: string;
   contextMessageId?: string; // id of the message being replied to
   profileName?: string;
+  /** Quick-reply button payload/id (template buttons or interactive replies). */
+  buttonPayload?: string;
+}
+
+/** Interpret a quick-reply button: "done" completes the loop, "later" snoozes it. */
+export function quickReplyIntent(m: Pick<WaInboundMessage, "type" | "text" | "buttonPayload">): "done" | "later" | null {
+  if (m.type !== "button" && m.type !== "interactive") return null;
+  const key = `${m.buttonPayload ?? ""} ${m.text}`.toLowerCase();
+  if (/pingloop_later|later|snooze|not now|remind/.test(key)) return "later";
+  if (/pingloop_done|\bdone\b|completed|sorted|paid|yes/.test(key)) return "done";
+  return null;
 }
 
 export interface WaAccountError {
@@ -279,11 +290,15 @@ export function parseWhatsAppWebhook(body: unknown): { statuses: WaStatusEvent[]
       for (const m of v.messages ?? []) {
         const type = String(m.type ?? "unknown");
         let text = "";
+        let buttonPayload: string | undefined;
         if (type === "text") text = (m.text as { body?: string })?.body ?? "";
-        else if (type === "button") text = (m.button as { text?: string })?.text ?? "";
-        else if (type === "interactive") {
-          const i = m.interactive as { button_reply?: { title?: string }; list_reply?: { title?: string } };
+        else if (type === "button") {
+          text = (m.button as { text?: string })?.text ?? "";
+          buttonPayload = (m.button as { payload?: string })?.payload;
+        } else if (type === "interactive") {
+          const i = m.interactive as { button_reply?: { id?: string; title?: string }; list_reply?: { id?: string; title?: string } };
           text = i?.button_reply?.title ?? i?.list_reply?.title ?? "[interactive reply]";
+          buttonPayload = i?.button_reply?.id ?? i?.list_reply?.id;
         } else if (type === "reaction") text = `Reacted ${(m.reaction as { emoji?: string })?.emoji ?? ""}`.trim();
         else text = `[${type} message]`;
         const from = String(m.from ?? "");
@@ -297,6 +312,7 @@ export function parseWhatsAppWebhook(body: unknown): { statuses: WaStatusEvent[]
           text,
           contextMessageId: (m.context as { id?: string } | undefined)?.id,
           profileName: contact?.profile?.name,
+          buttonPayload,
         });
       }
     }

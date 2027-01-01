@@ -56,7 +56,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] ENG-11 P1: Time-zone-correct deadline and start pickers, with the zone shown explicitly.
 - [x] ENG-12 P1: Per-provider throughput limiter (BullMQ limiter) to respect WhatsApp tiers and SMTP limits.
 - [x] ENG-13 P1: Jitter on retries and sweeps to avoid a thundering herd.
-- [ ] ENG-14 P2: Bulk import (CSV of contacts and messages → loops).
+- [x] ENG-14 P2: Bulk import (CSV of contacts and messages → loops).
 - [x] ENG-15 P1: Duplicate / "follow up again" from any loop.
 
 ## 3. Database (DB)
@@ -100,7 +100,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] WA-06 P1: Mark inbound messages as read through the API.
 - [x] WA-07 P1: Show phone-number quality rating and messaging tier.
 - [x] WA-08 P1: Step-by-step Meta setup guide in the app (test number → production number).
-- [ ] WA-09 P2: Quick-reply buttons ("Done ✅" / "Later") that complete or snooze the loop.
+- [x] WA-09 P2: Quick-reply buttons ("Done ✅" / "Later") that complete or snooze the loop.
 
 ## 7. Email (EM)
 - [x] EM-01 P0: One-click unsubscribe (RFC 8058 `List-Unsubscribe` + `List-Unsubscribe-Post`) plus a footer link.

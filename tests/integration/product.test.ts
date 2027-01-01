@@ -146,6 +146,28 @@ describe("account features", () => {
     expect(d.recentReplies[0]).toMatchObject({ body: "Sounds good", contact_name: "Dash", is_mock: true });
   });
 
+  it("imports contacts from CSV with flexible headers, dedupe and per-row errors", async () => {
+    await app.inject({ method: "POST", url: "/api/contacts", headers: { cookie }, payload: { name: "Existing", phone: "+919822000900" } });
+    const csv = [
+      "Full Name,Mobile,E-mail,Notes",
+      'Asha Rao,+91 98220 00901,asha@x.test,"VIP, prefers WhatsApp"',
+      "Existing,+919822000900,existing@x.test,",
+      "No Address,,,",
+      "Bad Phone,98220,,",
+      '"Quote ""Q"" Person",,q@x.test,',
+    ].join("\r\n");
+    const res = await app.inject({ method: "POST", url: "/api/contacts/import", headers: { cookie }, payload: { csv } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ created: 2, updated: 1, skipped: 0, errorCount: 2 });
+    expect(res.json().errors.map((e: { row: number }) => e.row)).toEqual([4, 5]);
+    const list = (await app.inject({ method: "GET", url: "/api/contacts", headers: { cookie } })).json().items as { name: string; phone: string | null; email: string | null; notes: string | null }[];
+    expect(list.find((c) => c.name === "Asha Rao")).toMatchObject({ phone: "+919822000901", email: "asha@x.test", notes: "VIP, prefers WhatsApp" });
+    expect(list.find((c) => c.name === "Existing")!.email).toBe("existing@x.test"); // filled in, not duplicated
+    expect(list.find((c) => c.name === 'Quote "Q" Person')).toBeTruthy();
+    const noHeader = await app.inject({ method: "POST", url: "/api/contacts/import", headers: { cookie }, payload: { csv: "a,b\n1,2" } });
+    expect(noHeader.statusCode).toBe(422);
+  });
+
   it("profile updates keep fields that weren't sent and store quiet hours", async () => {
     await app.inject({ method: "PUT", url: "/api/profile", headers: { cookie }, payload: { timezone: "UTC", fullName: "Keep Me" } });
     const r = await app.inject({ method: "PUT", url: "/api/profile", headers: { cookie }, payload: { timezone: "Asia/Kolkata", quietHoursStart: 1290, quietHoursEnd: 480, businessDaysOnly: true, emailSignature: "— Keep" } });

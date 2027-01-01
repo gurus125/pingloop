@@ -9,7 +9,7 @@ import { createFollowup } from "@server/data/followups";
 import { createFollowupSchema } from "@server/validation";
 import { processFollowup, deliverMessage } from "@server/engine/core";
 import { saveIntegration } from "@server/channels/integrations";
-import { insideServiceWindow } from "@server/channels/whatsapp";
+import { insideServiceWindow, quickReplyIntent } from "@server/channels/whatsapp";
 import { createTestUser, deleteTestUser } from "../helpers";
 
 const requests: Array<{ method: string; url: string; body: Record<string, unknown> }> = [];
@@ -87,6 +87,28 @@ describe("WhatsApp 24-hour window", () => {
     if (r.outcome !== "sent") throw new Error("expected sent");
     await deliverMessage(r.messageIds[0]);
     expect(requests.at(-1)!.body).toMatchObject({ type: "text", text: { body: "Checking in" } });
+  });
+});
+
+describe("quick-reply buttons", () => {
+  it("classifies button replies", () => {
+    expect(quickReplyIntent({ type: "button", text: "Remind me later", buttonPayload: "PINGLOOP_LATER" })).toBe("later");
+    expect(quickReplyIntent({ type: "interactive", text: "Done ✅", buttonPayload: "PINGLOOP_DONE" })).toBe("done");
+    expect(quickReplyIntent({ type: "text", text: "later" })).toBeNull(); // typed text is a normal reply
+  });
+
+  it("'Remind me later' snoozes the loop instead of completing it", async () => {
+    const f = await createFollowup(user.id, parse({ contactName: "Snooze", phone: "+919833000003", channels: ["whatsapp"], initialMessage: "Hi", intervalMinutes: 120 }));
+    await processFollowup(f.id);
+    const body = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: "777000" }, messages: [{ from: "919833000003", id: `wamid.btn.${Date.now()}`, timestamp: String(Math.floor(Date.now() / 1000)), type: "button", button: { text: "Remind me later", payload: "PINGLOOP_LATER" } }] } }] }],
+    });
+    const sig = "sha256=" + createHmac("sha256", process.env.WHATSAPP_APP_SECRET!).update(body).digest("hex");
+    await app.inject({ method: "POST", url: "/api/webhooks/whatsapp", headers: { "content-type": "application/json", "x-hub-signature-256": sig }, payload: body });
+    const [cur] = await sql<{ status: string; next_run_at: Date }[]>`select status, next_run_at from followups where id = ${f.id}`;
+    expect(cur.status).toBe("active");
+    expect((cur.next_run_at.getTime() - Date.now()) / 60000).toBeGreaterThan(115);
   });
 });
 

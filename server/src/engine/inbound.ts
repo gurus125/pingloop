@@ -69,6 +69,8 @@ export interface InboundInput {
   receivedAt?: Date;
   senderName?: string | null;
   isMock?: boolean;
+  /** Quick-reply intent: "later" snoozes the loop instead of completing it. */
+  quickReply?: "done" | "later" | null;
 }
 
 export interface InboundResult {
@@ -154,6 +156,15 @@ export async function recordInbound(input: InboundInput): Promise<InboundResult>
   }
 
   let completed = false;
+  // "Remind me later" button: keep the loop running, push the next message back one interval.
+  if (followupId && input.quickReply === "later") {
+    await sql`update followups
+                 set next_run_at = greatest(coalesce(next_run_at, now()), now() + make_interval(mins => interval_minutes)),
+                     lease_until = null
+               where id = ${followupId} and status = 'active'`;
+    await logEvent(msg.id, userId!, "snoozed", { by: "quick_reply" });
+    return { matched: true, messageId: msg.id, followupId, completedFollowup: false };
+  }
   if (followupId) {
     const rows = await sql<{ id: string }[]>`
       update followups

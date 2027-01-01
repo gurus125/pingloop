@@ -29,7 +29,14 @@ WhatsApp only allows free-form text within 24 hours of the contact's last messag
 
 PingLoop then sends free-form text inside the window and the template (with your message as `{{1}}`) outside it. Turn on **Always send as template** to use it every time.
 
-## 6. Going to production
+## 6. Quick-reply buttons (optional)
+Add quick-reply buttons to your template so contacts can answer with one tap:
+- **Done ✅** (payload `PINGLOOP_DONE`): completes the loop, like any reply.
+- **Remind me later** (payload `PINGLOOP_LATER`): keeps the loop active and pushes the next message back one interval.
+
+Button titles containing "later", "snooze" or "remind" are treated as snoozes even without the payload.
+
+## 7. Going to production
 - Add a real phone number in WhatsApp Manager, verify your business, and submit the app for review if required.
 - Messaging limits start at 250 business-initiated conversations per 24 hours and grow with quality. **Test connection** shows the quality rating and tier.
 - Only message people who opted in. PingLoop enforces STOP replies automatically.

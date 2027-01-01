@@ -10,6 +10,7 @@ import { ListCard } from "@/components/app/followup-row";
 import { SearchInput } from "@/components/app/search-input";
 import { relative } from "@/lib/format";
 import { ContactFormDialog } from "./contact-form";
+import { ImportCsvButton } from "./import-csv";
 
 export const metadata: Metadata = { title: "Contacts" };
 
@@ -19,7 +20,13 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
   const { items: contacts } = await api<{ items: ContactWithStats[] }>(`/api/contacts${q ? `?q=${encodeURIComponent(q)}` : ""}`);
   return (
     <PageContainer>
-      <PageHeader title="Contacts" description="People you follow up with. Created automatically when you start a loop." action={<ContactFormDialog />} />
+      <PageHeader title="Contacts" description="People you follow up with. Created automatically when you start a loop." action={
+          <div className="flex gap-2">
+            <ImportCsvButton />
+            <ContactFormDialog />
+          </div>
+        }
+      />
       <div className="mb-4">
         <Suspense>
           <SearchInput placeholder="Search by name, phone or email" />
