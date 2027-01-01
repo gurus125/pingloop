@@ -177,4 +177,4 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] DOC-01 P1: Operator runbook (deploy, roll back, restore, rotate keys, incident checklist).
 - [x] DOC-02 P1: Compliance notes (WhatsApp Business Policy opt-in requirements, CAN-SPAM/GDPR basics).
 - [x] DOC-03 P1: Architecture decision records (own backend, Postgres as truth, commit-then-send).
-- [ ] DOC-04 P1: Keep README, PROGRESS, TESTING and this roadmap current after each batch.
+- [x] DOC-04 P1: Keep README, PROGRESS, TESTING and this roadmap current after each batch.

@@ -1,6 +1,6 @@
 # PingLoop — Progress
 
-Detailed task tracking lives in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md): **121 of 131 tasks done, 2 partial, 1 blocked, 7 open (all P2)**. Every P0 and every unblocked P1 is done.
+Detailed task tracking lives in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md): **122 of 131 tasks done, 1 partial (push: needs Firebase), 1 blocked (device testing: no KVM), 7 open (all P2)**. Every P0 and every unblocked P1 is done.
 
 ## Milestones
 | # | Milestone | Status |

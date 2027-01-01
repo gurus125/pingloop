@@ -14,7 +14,7 @@ or the attempts run out.
 - **Scheduler**: BullMQ on Redis, plus a Postgres sweeper as a safety net, plus an HTTP cron fallback.
 - **Channels**: the official Meta WhatsApp Business Cloud API, and email over SMTP or the Resend API. Both have a clearly labelled mock mode.
 - **Android**: a Capacitor 9 shell that uses the same backend and the same accounts.
-- **Production hardening** (see [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md), 121 of 131 tasks done):
+- **Production hardening** (see [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md), 122 of 131 tasks done):
   - **Account security**: 2FA (TOTP), magic-link sign-in, personal API tokens, device sessions, email change, and security emails.
   - **Compliance**: STOP opt-out, one-click unsubscribe and bounce suppression, send caps, an audit log, data export and account deletion.
   - **Operations**: a nonce-based CSP, SSRF guards, Prometheus metrics, a slim 368 MB API image, CI with e2e tests against a production build, and WCAG 2.1 AA checks.
