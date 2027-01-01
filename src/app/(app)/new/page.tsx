@@ -26,6 +26,7 @@ export default async function NewPage({ searchParams }: PageProps<"/new">) {
       defaults={{ channels: profile.default_channels as ("whatsapp" | "email")[], intervalMinutes: profile.default_interval_minutes }}
       initialContactId={typeof sp.contactId === "string" ? sp.contactId : f?.contact_id}
       templates={templates}
+      emailSignature={profile.email_signature}
       sharedText={typeof sp.text === "string" ? sp.text.slice(0, 4096) : undefined}
       prefill={
         f

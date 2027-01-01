@@ -117,7 +117,8 @@ describe("email unsubscribe & bounces", () => {
   });
 
   it("rejects forged unsubscribe tokens", async () => {
-    const forged = unsubscribeToken(user.id, "victim@x.test").replace(/.$/, "A");
+    const real = unsubscribeToken(user.id, "victim@x.test");
+    const forged = real.slice(0, -1) + (real.endsWith("A") ? "B" : "A"); // always differs from the real signature
     expect((await app.inject({ method: "POST", url: `/api/unsubscribe?token=${encodeURIComponent(forged)}` })).statusCode).toBe(400);
   });
 

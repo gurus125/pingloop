@@ -61,8 +61,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Migrate
         run: npm run db:migrate
-      - name: Unit + integration tests
-        run: npm test
+      - name: Unit + integration tests (with coverage thresholds)
+        run: npx vitest run --coverage
       - name: Build web (production)
         run: npm run build
       - name: Start production stack

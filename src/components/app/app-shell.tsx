@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Logo, LogoMark } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "@/lib/client-api";
+import { PullToRefresh } from "./pull-to-refresh";
 import type { ReactNode } from "react";
 
 const NAV = [
@@ -37,6 +38,9 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_1fr]">
+      <a href="#main" className="sr-only z-50 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
+        Skip to content
+      </a>
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col border-r bg-sidebar px-3 py-4 md:flex">
         <Link href="/dashboard" className="px-2 pb-5">
@@ -91,7 +95,9 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
             </Link>
           </div>
         </header>
-        <main className={cn("min-w-0 flex-1", !hideMobileNav && "pb-24 md:pb-0")}>{children}</main>
+        <main id="main" tabIndex={-1} className={cn("min-w-0 flex-1 outline-none", !hideMobileNav && "pb-24 md:pb-0")}>
+          <PullToRefresh>{children}</PullToRefresh>
+        </main>
       </div>
 
       {/* Mobile bottom nav */}

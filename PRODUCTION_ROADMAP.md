@@ -98,7 +98,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] WA-04 P1: Handle account-level webhook errors and surface them on the Channels page.
 - [ ] WA-05 P2: Media attachments (image/PDF).
 - [x] WA-06 P1: Mark inbound messages as read through the API.
-- [~] WA-07 P1: Show phone-number quality rating and messaging tier.
+- [x] WA-07 P1: Show phone-number quality rating and messaging tier.
 - [x] WA-08 P1: Step-by-step Meta setup guide in the app (test number → production number).
 - [ ] WA-09 P2: Quick-reply buttons ("Done ✅" / "Later") that complete or snooze the loop.
 
@@ -109,13 +109,13 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [ ] EM-04 P2: IMAP polling for replies (no inbound provider needed).
 - [x] EM-05 P1: SPF/DKIM/DMARC deliverability guide.
 - [ ] EM-06 P2: Gmail / Outlook OAuth sending.
-- [ ] EM-07 P1: Email preview in the composer.
+- [x] EM-07 P1: Email preview in the composer.
 
 ## 8. Frontend and product (UI)
 - [x] UI-01 P0: Styled error boundaries (`error.tsx`, `global-error.tsx`) and a 404 page.
 - [x] UI-02 P0: Route loading skeletons (`loading.tsx`) for every app screen.
 - [x] UI-03 P1: Onboarding checklist on the dashboard (verify email, connect a channel, first loop).
-- [ ] UI-04 P1: Optimistic pause/resume with rollback on error.
+- [x] UI-04 P1: Optimistic pause/resume with rollback on error.
 - [x] UI-05 P1: Saved message templates (reuse in the composer).
 - [x] UI-06 P1: Duplicate-loop action in the loop menu (uses ENG-15).
 - [x] UI-07 P1: Unsaved-changes guard on the composer.
@@ -125,21 +125,21 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] UI-11 P0: Privacy policy and terms pages (required by Meta app review and Play Store).
 - [x] UI-12 P1: PWA offline page + service worker for installability.
 - [x] UI-13 P1: Absolute timestamps on hover/long-press; show the time zone.
-- [ ] UI-14 P1: Pull-to-refresh on mobile lists.
+- [x] UI-14 P1: Pull-to-refresh on mobile lists.
 - [x] UI-15 P1: "Load more" pagination on history and loops.
 - [x] UI-16 P1: Quiet-hours and business-days settings UI.
 - [x] UI-17 P1: Variable chips (`{{first_name}}`) in the composer with a live preview.
 
 ## 9. Accessibility and internationalisation (A11Y)
 - [x] A11Y-01 P1: Automated axe checks in the e2e suite.
-- [~] A11Y-02 P1: Keyboard/focus audit; labels on every icon button.
+- [x] A11Y-02 P1: Keyboard/focus audit; labels on every icon button.
 - [x] A11Y-03 P1: Colour-contrast audit (WCAG AA) in both themes.
 - [x] A11Y-04 P1: `prefers-reduced-motion` support.
 - [ ] A11Y-05 P2: i18n framework (English, Hindi).
 
 ## 10. Performance (PERF)
 - [x] PERF-01 P1: Lighthouse mobile audit (target ≥ 90 performance/accessibility/best practices).
-- [ ] PERF-02 P1: Bundle analysis; lazy-load dialogs and heavy components.
+- [x] PERF-02 P1: Bundle analysis; lazy-load dialogs and heavy components.
 - [x] PERF-03 P1: Slow-query logging (> 200 ms) on the API.
 - [x] PERF-04 P2: Load test: 10,000 loops due at once, no duplicates and bounded latency.
 
@@ -157,7 +157,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 
 ## 12. Testing (TEST)
 - [x] TEST-01 P0: Isolate integration tests from a running dev worker (dedicated test database).
-- [ ] TEST-02 P1: Coverage report with thresholds in CI.
+- [x] TEST-02 P1: Coverage report with thresholds in CI.
 - [x] TEST-03 P1: Chaos tests: kill the worker mid-send, flush Redis → no duplicates, no lost loops.
 - [x] TEST-04 P1: Webhook contract fixtures taken from Meta/Resend documentation.
 - [x] TEST-05 P1: Tests for every new P0/P1 feature (opt-out, caps, quiet hours, variables, sessions, export).

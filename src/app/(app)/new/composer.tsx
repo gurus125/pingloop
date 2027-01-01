@@ -100,6 +100,7 @@ export function Composer({
   templates = [],
   prefill,
   sharedText,
+  emailSignature,
 }: {
   contacts: ContactOption[];
   defaults: { channels: Channel[]; intervalMinutes: number };
@@ -109,7 +110,9 @@ export function Composer({
   prefill?: Prefill;
   /** Text shared into the app from another Android app (share target). */
   sharedText?: string;
+  emailSignature?: string | null;
 }) {
+  const [showEmailPreview, setShowEmailPreview] = useState(false);
   const router = useRouter();
   const initial = contacts.find((c) => c.id === initialContactId);
   const [contactId, setContactId] = useState<string | null>(initial?.id ?? null);
@@ -499,6 +502,27 @@ export function Composer({
                 </label>
               </div>
               {errors.initialMessage && <p className="text-sm text-destructive">{errors.initialMessage}</p>}
+              {channels.includes("email") && message.trim() && (
+                <div className="rounded-2xl border bg-card">
+                  <button type="button" onClick={() => setShowEmailPreview((v) => !v)} className="flex w-full items-center justify-between px-4 py-2.5 text-sm font-medium" data-testid="email-preview-toggle">
+                    <span className="flex items-center gap-2">
+                      <Mail className="size-4 text-info" /> Email preview
+                    </span>
+                    <ChevronDown className={cn("size-4 transition", showEmailPreview && "rotate-180")} />
+                  </button>
+                  {showEmailPreview && (
+                    <div className="space-y-2 border-t px-4 py-3 text-sm" data-testid="email-preview">
+                      <div className="text-xs text-muted-foreground">
+                        To: {name || "Contact"} &lt;{email || "name@company.com"}&gt;
+                      </div>
+                      <div className="font-medium">{renderVariables(subject || message.split(/\n|(?<=[.!?])\s/)[0].slice(0, 60), { name: name || "Alex Kumar" })}</div>
+                      <div className="whitespace-pre-wrap">{renderVariables(message, { name: name || "Alex Kumar" })}</div>
+                      {emailSignature && <div className="border-t pt-2 whitespace-pre-wrap text-muted-foreground">-- {"\n"}{emailSignature}</div>}
+                      <div className="text-xs text-muted-foreground">Don&apos;t want these follow-ups? Unsubscribe</div>
+                    </div>
+                  )}
+                </div>
+              )}
             </Section>
 
             {/* Cadence */}

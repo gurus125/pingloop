@@ -90,6 +90,7 @@ export default async function LoopPage({ params }: PageProps<"/loops/[id]">) {
             </div>
           </div>
           <LoopActions
+            key={f.status}
             followup={{
               id: f.id,
               status: f.status,

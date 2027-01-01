@@ -153,7 +153,9 @@ function TestBox({ type, disabled }: { type: "whatsapp" | "email"; disabled?: bo
     router.refresh();
     if (json.mode === "mock") return toast.info(json.note);
     if (!res.ok || !json.ok) return toast.error(json.error ?? "Test failed");
-    toast.success(send ? "Test message accepted by the provider — check the recipient" : "Credentials verified");
+    const d = json.details as { qualityRating?: string; messagingLimit?: string; verifiedName?: string } | undefined;
+    const extra = d && (d.qualityRating || d.messagingLimit) ? ` · ${[d.verifiedName, d.qualityRating && `quality ${d.qualityRating}`, d.messagingLimit && `limit ${d.messagingLimit}`].filter(Boolean).join(" · ")}` : "";
+    toast.success(send ? "Test message accepted by the provider — check the recipient" : `Credentials verified${extra}`);
   }
   return (
     <div className="space-y-2 rounded-xl border border-dashed p-3">

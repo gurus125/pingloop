@@ -53,3 +53,4 @@ android/local.properties
 *.keystore
 !android/app/debug.keystore
 /dist-server
+/coverage

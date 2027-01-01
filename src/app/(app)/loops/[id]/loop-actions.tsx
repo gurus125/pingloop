@@ -21,14 +21,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
+import dynamic from "next/dynamic";
 import type { FollowupStatus, Priority } from "@shared/types";
 
-interface Props {
+// Rarely used: loaded on demand to keep the loop screen's JavaScript small.
+const EditDialog = dynamic(() => import("./edit-dialog").then((m) => m.EditDialog), { ssr: false });
+
+export interface Props {
   followup: {
     id: string;
     status: FollowupStatus;
@@ -44,21 +43,19 @@ interface Props {
   };
 }
 
-function toLocalInput(iso: string | null) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export function LoopActions({ followup: f }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | "cancel" | "delete">(null);
   const [editOpen, setEditOpen] = useState(false);
-  const open = f.status === "active" || f.status === "paused";
+  // Optimistic status for pause/resume: flips instantly, rolls back if the API refuses.
+  const [optimistic, setOptimistic] = useState<FollowupStatus | null>(null);
+  const status = optimistic ?? f.status;
+  const open = status === "active" || status === "paused";
 
   async function act(action: string, label: string) {
+    if (action === "pause") setOptimistic("paused");
+    if (action === "resume") setOptimistic("active");
     setBusy(action);
     const res = await fetch(`/api/followups/${f.id}/actions`, {
       method: "POST",
@@ -67,7 +64,10 @@ export function LoopActions({ followup: f }: Props) {
     });
     const json = await res.json().catch(() => ({}));
     setBusy(null);
-    if (!res.ok) return toast.error(json.error ?? "Action failed");
+    if (!res.ok) {
+      setOptimistic(null);
+      return toast.error(json.error ?? "Action failed");
+    }
     toast.success(label);
     router.refresh();
   }
@@ -84,12 +84,12 @@ export function LoopActions({ followup: f }: Props) {
 
   return (
     <div className="flex items-center gap-1">
-      {f.status === "active" && (
+      {status === "active" && (
         <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-xl" onClick={() => act("pause", "Paused — no messages will be sent")} disabled={!!busy} data-testid="pause" aria-label="Pause loop">
           {busy === "pause" ? <Loader2 className="animate-spin" /> : <Pause />} <span className="hidden sm:inline">Pause</span>
         </Button>
       )}
-      {f.status === "paused" && (
+      {status === "paused" && (
         <Button size="sm" className="h-9 gap-1.5 rounded-xl" onClick={() => act("resume", "Resumed")} disabled={!!busy} data-testid="resume" aria-label="Resume loop">
           {busy === "resume" ? <Loader2 className="animate-spin" /> : <Play />} <span className="hidden sm:inline">Resume</span>
         </Button>
@@ -156,111 +156,5 @@ export function LoopActions({ followup: f }: Props) {
 
       {editOpen && <EditDialog f={f} onClose={() => setEditOpen(false)} />}
     </div>
-  );
-}
-
-function EditDialog({ f, onClose }: { f: Props["followup"]; onClose: () => void }) {
-  const router = useRouter();
-  const [interval, setInterval_] = useState(String(f.intervalMinutes));
-  const [deadline, setDeadline] = useState(toLocalInput(f.deadline));
-  const [maxAttempts, setMaxAttempts] = useState(String(f.maxAttempts));
-  const [priority, setPriority] = useState<Priority>(f.priority);
-  const [message, setMessage] = useState(f.followupMessage ?? "");
-  const [subject, setSubject] = useState(f.subject ?? "");
-  const [stopOnReply, setStopOnReply] = useState(f.stopOnReply);
-  const [saving, setSaving] = useState(false);
-
-  async function save() {
-    setSaving(true);
-    const res = await fetch(`/api/followups/${f.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        intervalMinutes: Number(interval),
-        deadline: deadline ? new Date(deadline).toISOString() : null,
-        maxAttempts: Number(maxAttempts),
-        priority,
-        followupMessage: message || null,
-        subject: f.hasEmail ? subject || null : undefined,
-        stopOnReply,
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    setSaving(false);
-    if (!res.ok) return toast.error(json.error ?? "Could not save");
-    toast.success("Schedule updated");
-    onClose();
-    router.refresh();
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Edit schedule</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="e-int">Every (minutes)</Label>
-              <Input id="e-int" type="number" min={1} value={interval} onChange={(e) => setInterval_(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="e-max">Max messages</Label>
-              <Input id="e-max" type="number" min={Math.max(1, f.attemptsMade)} max={50} value={maxAttempts} onChange={(e) => setMaxAttempts(e.target.value)} />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="e-dl">Deadline</Label>
-            <div className="flex gap-2">
-              <Input id="e-dl" type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-              {deadline && (
-                <Button variant="ghost" onClick={() => setDeadline("")}>
-                  Clear
-                </Button>
-              )}
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Priority</Label>
-            <div className="grid grid-cols-4 gap-1 rounded-xl border bg-muted/40 p-1">
-              {(["low", "normal", "high", "urgent"] as Priority[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  data-on={priority === p}
-                  onClick={() => setPriority(p)}
-                  className="h-8 rounded-lg text-xs font-medium capitalize text-muted-foreground data-[on=true]:bg-background data-[on=true]:text-foreground data-[on=true]:shadow-sm"
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-          {f.hasEmail && (
-            <div className="space-y-1.5">
-              <Label htmlFor="e-sub">Email subject</Label>
-              <Input id="e-sub" value={subject} onChange={(e) => setSubject(e.target.value)} />
-            </div>
-          )}
-          <div className="space-y-1.5">
-            <Label htmlFor="e-msg">Follow-up message</Label>
-            <Textarea id="e-msg" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Leave empty to repeat the first message" />
-          </div>
-          <label className="flex items-center justify-between text-sm">
-            Stop when they reply
-            <Switch checked={stopOnReply} onCheckedChange={setStopOnReply} />
-          </label>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={save} disabled={saving}>
-            {saving && <Loader2 className="animate-spin" />} Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
