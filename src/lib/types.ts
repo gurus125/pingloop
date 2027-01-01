@@ -1,0 +1,83 @@
+export type Channel = "whatsapp" | "email";
+export type Priority = "low" | "normal" | "high" | "urgent";
+export type FollowupStatus = "active" | "paused" | "completed" | "cancelled" | "expired" | "failed";
+export type MessageStatus = "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "simulated" | "received";
+
+export interface Contact {
+  id: string;
+  user_id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  notes: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface Followup {
+  id: string;
+  user_id: string;
+  contact_id: string;
+  channels: Channel[];
+  subject: string | null;
+  initial_message: string;
+  followup_message: string | null;
+  interval_minutes: number;
+  deadline: Date | null;
+  priority: Priority;
+  max_attempts: number;
+  stop_on_reply: boolean;
+  status: FollowupStatus;
+  status_reason: string | null;
+  start_at: Date;
+  next_run_at: Date | null;
+  attempts_made: number;
+  consecutive_failures: number;
+  last_attempt_at: Date | null;
+  replied_at: Date | null;
+  completed_at: Date | null;
+  lease_until: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface FollowupWithContact extends Followup {
+  contact_name: string;
+  contact_phone: string | null;
+  contact_email: string | null;
+}
+
+export interface Message {
+  id: string;
+  user_id: string;
+  followup_id: string | null;
+  contact_id: string | null;
+  direction: "outbound" | "inbound";
+  channel: Channel;
+  kind: "initial" | "followup" | "reply" | "test";
+  attempt_no: number | null;
+  subject: string | null;
+  body: string;
+  to_address: string | null;
+  from_address: string | null;
+  status: MessageStatus;
+  provider: "whatsapp_cloud" | "smtp" | "resend" | "mock" | null;
+  provider_message_id: string | null;
+  is_mock: boolean;
+  error_code: string | null;
+  error_message: string | null;
+  retry_count: number;
+  scheduled_for: Date | null;
+  sent_at: Date | null;
+  delivered_at: Date | null;
+  read_at: Date | null;
+  failed_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface MessageWithContext extends Message {
+  contact_name: string | null;
+}
+
+export const PRIORITY_RANK: Record<Priority, number> = { low: 0, normal: 1, high: 2, urgent: 3 };
