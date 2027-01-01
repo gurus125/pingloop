@@ -48,6 +48,26 @@ export async function getSession(token: string | undefined | null): Promise<Sess
   };
 }
 
+/**
+ * Personal API tokens ("plt_…"). Returned as a SessionInfo-like object with scopes; the
+ * sessionId is "pat:<id>" so session-only endpoints can tell them apart.
+ */
+export async function getApiToken(token: string): Promise<(SessionInfo & { scopes: string[] }) | null> {
+  if (!token.startsWith("plt_") || token.length > 200) return null;
+  const [row] = await sql<(AuthUser & { token_id: string; scopes: string[]; expires_at: Date | null; last_used_at: Date | null })[]>`
+    select u.id, u.email, u.email_verified_at, u.created_at, t.id as token_id, t.scopes, t.expires_at, t.last_used_at
+      from api_tokens t join users u on u.id = t.user_id
+     where t.token_hash = ${sha256(token)} and (t.expires_at is null or t.expires_at > now())`;
+  if (!row) return null;
+  if (!row.last_used_at || Date.now() - row.last_used_at.getTime() > 60_000) await sql`update api_tokens set last_used_at = now() where id = ${row.token_id}`;
+  return {
+    user: { id: row.id, email: row.email, email_verified_at: row.email_verified_at, created_at: row.created_at },
+    sessionId: `pat:${row.token_id}`,
+    expiresAt: row.expires_at ?? new Date(8.64e15),
+    scopes: row.scopes,
+  };
+}
+
 export async function deleteSession(token: string) {
   await sql`delete from sessions where token_hash = ${sha256(token)}`;
 }

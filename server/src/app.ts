@@ -7,7 +7,7 @@ import rateLimit from "@fastify/rate-limit";
 import { ZodError } from "zod";
 import { env } from "./env";
 import { HttpError } from "./data/followups";
-import { getSession, type SessionInfo } from "./auth/sessions";
+import { getSession, getApiToken, type SessionInfo } from "./auth/sessions";
 import { sha256 } from "./auth/tokens";
 import { createRedis, redisAvailable } from "./engine/queue";
 import authRoutes from "./routes/auth";
@@ -28,7 +28,7 @@ declare module "fastify" {
   interface FastifyRequest {
     rawBody?: string;
     auth?: SessionInfo;
-    authVia?: "cookie" | "bearer";
+    authVia?: "cookie" | "bearer" | "token";
   }
 }
 
@@ -68,6 +68,17 @@ export function rateKey(req: FastifyRequest): string {
 /** preHandler for protected routes. */
 export async function authenticate(req: FastifyRequest) {
   const { token, via } = bearerOrCookie(req);
+  // Personal API tokens: scoped, and never allowed to manage the account itself.
+  if (via === "bearer" && token?.startsWith("plt_")) {
+    const pat = await getApiToken(token);
+    if (!pat) throw new HttpError(401, "Invalid or expired API token");
+    const path = req.url.split("?")[0];
+    if (path.startsWith("/api/auth/") && !(req.method === "GET" && path === "/api/auth/me")) throw new HttpError(403, "API tokens can't manage the account");
+    if (req.method !== "GET" && req.method !== "HEAD" && !pat.scopes.includes("write")) throw new HttpError(403, "This API token is read-only");
+    req.auth = pat;
+    req.authVia = "token";
+    return;
+  }
   const session = await getSession(token);
   if (!session) throw new HttpError(401, "Not signed in");
   // CSRF: cookie-authenticated writes must come from one of our origins. Browsers send Origin

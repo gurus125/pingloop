@@ -202,6 +202,37 @@ describe("email change and security emails", () => {
   });
 });
 
+describe("personal API tokens", () => {
+  it("are shown once, scoped, can't manage the account, and can be revoked", async () => {
+    const { cookie } = await register();
+    const ro = await app.inject({ method: "POST", url: "/api/auth/tokens", headers: { cookie }, payload: { name: "Reporting" } });
+    expect(ro.statusCode).toBe(201);
+    const roToken = ro.json().token as string;
+    expect(roToken).toMatch(/^plt_/);
+    const bearer = (t: string) => ({ authorization: `Bearer ${t}` });
+    expect((await app.inject({ method: "GET", url: "/api/followups", headers: bearer(roToken) })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/api/auth/me", headers: bearer(roToken) })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/api/contacts", headers: bearer(roToken), payload: { name: "X", phone: "+14155550177" } })).statusCode).toBe(403);
+    const rw = await app.inject({ method: "POST", url: "/api/auth/tokens", headers: { cookie }, payload: { name: "Zapier", scopes: ["write"] } });
+    const rwToken = rw.json().token as string;
+    expect((await app.inject({ method: "POST", url: "/api/contacts", headers: bearer(rwToken), payload: { name: "Via token", phone: "+14155550178" } })).statusCode).toBe(201);
+    // Never allowed: account management with a token.
+    for (const [method, url, payload] of [
+      ["POST", "/api/auth/change-password", { currentPassword: PW, newPassword: "Hijack-Pass-1" }],
+      ["POST", "/api/auth/tokens", { name: "escalate" }],
+      ["DELETE", "/api/auth/account", { password: PW }],
+      ["POST", "/api/auth/mfa/setup", {}],
+    ] as const) {
+      expect((await app.inject({ method, url, headers: bearer(rwToken), payload })).statusCode, url).toBe(403);
+    }
+    const list = await app.inject({ method: "GET", url: "/api/auth/tokens", headers: { cookie } });
+    expect(list.body).not.toContain(rwToken);
+    const id = list.json().items.find((t: { name: string }) => t.name === "Zapier").id;
+    await app.inject({ method: "DELETE", url: `/api/auth/tokens/${id}`, headers: { cookie } });
+    expect((await app.inject({ method: "GET", url: "/api/followups", headers: bearer(rwToken) })).statusCode).toBe(401);
+  });
+});
+
 describe("authorization", () => {
   it("protects every API route", async () => {
     for (const url of ["/api/followups", "/api/contacts", "/api/messages", "/api/dashboard", "/api/integrations", "/api/profile"]) {

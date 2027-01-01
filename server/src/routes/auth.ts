@@ -8,6 +8,7 @@ import { getProfile } from "../data/misc";
 import { env } from "../env";
 import { audit } from "../audit";
 import { HttpError } from "../data/followups";
+import { randomToken, sha256 } from "../auth/tokens";
 import { sql } from "../db";
 
 const strict = { rateLimit: { max: () => env.authRateLimit, timeWindow: "1 minute" } };
@@ -138,6 +139,36 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.post("/resend-verification", { preHandler: authenticate, config: { rateLimit: { max: 3, timeWindow: "10 minutes" } } }, async (req) => {
     await auth.sendVerificationEmail(req.auth!.user);
+    return { ok: true };
+  });
+
+  // ---- Personal API tokens ---------------------------------------------------------
+  app.get("/tokens", { preHandler: authenticate }, async (req) => ({
+    items: await sql`select id, name, prefix, scopes, last_used_at, expires_at, created_at from api_tokens where user_id = ${req.auth!.user.id} order by created_at desc`,
+  }));
+
+  app.post("/tokens", { preHandler: authenticate, config: strict }, async (req, reply) => {
+    const b = z
+      .object({ name: z.string().trim().min(1).max(80), scopes: z.array(z.enum(["read", "write"])).min(1).default(["read"]), expiresInDays: z.number().int().min(1).max(3650).nullable().optional() })
+      .parse(req.body);
+    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from api_tokens where user_id = ${req.auth!.user.id}`;
+    if (n >= 20) throw new HttpError(422, "Up to 20 API tokens per account");
+    const token = `plt_${randomToken(30)}`;
+    const scopes = [...new Set(b.scopes.includes("write") ? ["read", "write"] : ["read"])];
+    const [row] = await sql`
+      insert into api_tokens (user_id, name, token_hash, prefix, scopes, expires_at)
+      values (${req.auth!.user.id}, ${b.name}, ${sha256(token)}, ${token.slice(0, 12)}, ${scopes}, ${b.expiresInDays ? new Date(Date.now() + b.expiresInDays * 86400_000) : null})
+      returning id, name, prefix, scopes, expires_at, created_at`;
+    await audit(req.auth!.user.id, "api_token_created", req, { name: b.name, scopes });
+    return reply.status(201).send({ token, item: row }); // the token is shown exactly once
+  });
+
+  app.delete("/tokens/:id", { preHandler: authenticate }, async (req) => {
+    const id = String((req.params as { id: string }).id);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, "Not found");
+    const r = await sql`delete from api_tokens where id = ${id} and user_id = ${req.auth!.user.id} returning name`;
+    if (!r.length) throw new HttpError(404, "Not found");
+    await audit(req.auth!.user.id, "api_token_revoked", req, { name: r[0].name });
     return { ok: true };
   });
 

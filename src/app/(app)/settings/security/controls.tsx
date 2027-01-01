@@ -96,6 +96,78 @@ export function Sessions({ items }: { items: SessionRow[] }) {
   );
 }
 
+export interface ApiTokenRow {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  last_used_at: string | null;
+  expires_at: string | null;
+}
+
+export function ApiTokens({ items }: { items: ApiTokenRow[] }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [write, setWrite] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const r = await apiJson<{ token: string }>("/api/auth/tokens", "POST", { name, scopes: write ? ["read", "write"] : ["read"], expiresInDays: 365 });
+    setBusy(false);
+    if (!r.ok) return toast.error(r.data.error ?? "Could not create token");
+    setCreated(r.data.token);
+    setName("");
+    router.refresh();
+  }
+  async function revoke(id: string) {
+    if (!window.confirm("Revoke this token? Anything using it stops working.")) return;
+    const r = await apiJson(`/api/auth/tokens/${id}`, "DELETE");
+    if (!r.ok) return toast.error(r.data.error ?? "Could not revoke");
+    router.refresh();
+  }
+  return (
+    <section className="rounded-2xl border bg-card p-4" data-testid="tokens-card">
+      <h2 className="font-medium">API tokens</h2>
+      <p className="mb-3 text-xs text-muted-foreground">For scripts and automations: <code>Authorization: Bearer plt_…</code>. Tokens can&apos;t change your password, 2FA or account. See /api/docs.json.</p>
+      {created && (
+        <div className="mb-3 space-y-1.5 rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm" data-testid="new-token">
+          <p className="font-medium">Copy this token now — it won&apos;t be shown again.</p>
+          <code className="block rounded-lg border bg-background px-2.5 py-2 font-mono text-[11px] break-all">{created}</code>
+        </div>
+      )}
+      {items.length > 0 && (
+        <div className="mb-3 divide-y rounded-xl border">
+          {items.map((t) => (
+            <div key={t.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{t.name}</div>
+                <div className="text-xs text-muted-foreground">
+                  <code>{t.prefix}…</code> · {t.scopes.includes("write") ? "read & write" : "read-only"} · {t.last_used_at ? `used ${relative(t.last_used_at)}` : "never used"}
+                  {t.expires_at ? ` · expires ${new Date(t.expires_at).toLocaleDateString()}` : ""}
+                </div>
+              </div>
+              <Button variant="ghost" size="sm" className="h-8 text-muted-foreground" onClick={() => revoke(t.id)}>
+                Revoke
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+      <form onSubmit={create} className="flex flex-wrap gap-2">
+        <Input required maxLength={80} placeholder="Token name, e.g. Zapier" aria-label="Token name" value={name} onChange={(e) => setName(e.target.value)} className="h-9 min-w-40 flex-1" />
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} /> Allow changes (write)
+        </label>
+        <Button type="submit" className="h-9" disabled={busy}>
+          {busy && <Loader2 className="animate-spin" />} Create token
+        </Button>
+      </form>
+    </section>
+  );
+}
+
 export function TwoFactor({ enabled, recoveryCodesLeft }: { enabled: boolean; recoveryCodesLeft: number }) {
   const router = useRouter();
   const [setup, setSetup] = useState<{ secret: string; qrSvg: string } | null>(null);
