@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { MockBadge } from "@/components/app/badges";
 import { ProfileForm } from "./profile-form";
 import { SignOutButton } from "./sign-out";
+import { NativeServerSetting } from "./native-server";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -66,6 +67,7 @@ export default async function SettingsPage() {
             <SignOutButton />
           </div>
         </section>
+        <NativeServerSetting />
         <p className="text-center text-xs text-muted-foreground">PingLoop · One touch. Every follow-up handled.</p>
       </div>
     </PageContainer>
