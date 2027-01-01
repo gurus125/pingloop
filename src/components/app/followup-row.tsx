@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ContactAvatar, ChannelPills, FollowupStatusBadge, PriorityFlag } from "./badges";
 import { relative } from "@/lib/format";
-import type { FollowupWithContact } from "@/lib/types";
+import type { FollowupWithContact } from "@shared/types";
 import { cn } from "@/lib/utils";
 
 export function FollowupRow({ f, className }: { f: FollowupWithContact; className?: string }) {

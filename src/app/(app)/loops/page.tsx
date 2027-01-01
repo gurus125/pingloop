@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Plus, Repeat } from "lucide-react";
-import { requireUser } from "@/lib/auth";
-import { listFollowups, type FollowupListFilter } from "@/lib/data/followups";
+import { api } from "@/lib/api";
+import type { FollowupWithContact } from "@shared/types";
+
+type FollowupListFilter = "active" | "scheduled" | "paused" | "completed" | "attention" | "all";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
 import { FollowupRow, ListCard } from "@/components/app/followup-row";
 import { AutoRefresh } from "@/components/app/auto-refresh";
@@ -22,12 +24,11 @@ const TABS: { key: FollowupListFilter; label: string; empty: string }[] = [
 ];
 
 export default async function LoopsPage({ searchParams }: PageProps<"/loops">) {
-  const user = await requireUser();
   const sp = await searchParams;
   const tabKey = (typeof sp.tab === "string" ? sp.tab : "active") as FollowupListFilter;
   const tab = TABS.find((t) => t.key === tabKey) ?? TABS[0];
   const q = typeof sp.q === "string" ? sp.q : undefined;
-  const items = await listFollowups(user.id, tab.key, { q });
+  const { items } = await api<{ items: FollowupWithContact[] }>(`/api/followups?filter=${tab.key}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
 
   return (
     <PageContainer>

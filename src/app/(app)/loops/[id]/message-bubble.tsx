@@ -3,7 +3,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { ChannelIcon, MessageStatusIcon, messageStatusLabel } from "@/components/app/badges";
 import { timeOnly, relative } from "@/lib/format";
-import type { Channel, MessageStatus } from "@/lib/types";
+import type { Channel, MessageStatus } from "@shared/types";
 import { RotateCw } from "lucide-react";
 
 interface Props {
@@ -55,10 +55,10 @@ export function MessageBubble({ message: m, events, tz }: Props) {
           m.isMock && "bg-[repeating-linear-gradient(135deg,transparent,transparent_8px,color-mix(in_oklch,var(--warning)_8%,transparent)_8px,color-mix(in_oklch,var(--warning)_8%,transparent)_16px)]",
         )}
       >
-        <div className="mb-0.5 flex items-center gap-1.5 text-[11px] font-medium opacity-70">
-          <ChannelIcon channel={m.channel} className="size-3" />
+        <div className="mb-0.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium whitespace-nowrap opacity-70">
+          <ChannelIcon channel={m.channel} className="size-3 shrink-0" />
           {out ? (m.kind === "initial" ? "First message" : m.kind === "test" ? "Test" : `Follow-up #${(m.attemptNo ?? 2) - 1}`) : "Reply"}
-          {m.subject && m.channel === "email" && <span className="truncate font-normal">· {m.subject}</span>}
+          {m.subject && m.channel === "email" && <span className="min-w-0 truncate font-normal">· {m.subject}</span>}
         </div>
         <div className="break-words whitespace-pre-wrap">{m.body}</div>
         {m.status === "failed" && m.errorMessage && <div className="mt-1.5 text-xs text-destructive">{m.errorMessage}</div>}

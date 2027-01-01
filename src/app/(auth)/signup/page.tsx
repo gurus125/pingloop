@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Loader2, MailCheck } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createClient } from "@/lib/supabase/client";
+import { apiJson } from "@/lib/client-api";
 import { AuthCard, FormError } from "@/components/auth/auth-card";
 
 export default function SignupPage() {
@@ -16,38 +16,17 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [checkEmail, setCheckEmail] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (password.length < 8) return setError("Use at least 8 characters for your password.");
     setLoading(true);
     setError(null);
-    const { data, error } = await createClient().auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: { full_name: name.trim() },
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
-      },
-    });
+    const r = await apiJson("/api/auth/register", "POST", { email: email.trim(), password, name: name.trim() || null });
     setLoading(false);
-    if (error) return setError(error.message);
-    if (data.session) {
-      router.replace("/dashboard?welcome=1");
-      router.refresh();
-    } else setCheckEmail(true);
-  }
-
-  if (checkEmail) {
-    return (
-      <AuthCard title="Check your inbox" subtitle={`We sent a confirmation link to ${email}.`}>
-        <div className="flex flex-col items-center gap-3 py-4 text-center text-sm text-muted-foreground">
-          <MailCheck className="size-10 text-primary" />
-          Open the link on this device to finish creating your account.
-        </div>
-      </AuthCard>
-    );
+    if (!r.ok) return setError(r.data.error ?? "Could not create your account");
+    router.replace("/dashboard");
+    router.refresh();
   }
 
   return (

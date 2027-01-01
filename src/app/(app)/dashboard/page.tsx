@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, CheckCircle2, AlertTriangle, Repeat, XCircle, Layers, Plus, FlaskConical } from "lucide-react";
-import { requireUser } from "@/lib/auth";
-import { getDashboardStats, getUpcoming, listFollowups } from "@/lib/data/followups";
-import { getProfile } from "@/lib/data/misc";
-import { getIntegrations } from "@/lib/channels/integrations";
+import { api, requireUser } from "@/lib/api";
+import type { ChannelModes, DashboardStats, FollowupWithContact } from "@shared/types";
 import { PageContainer } from "@/components/app/app-shell";
 import { FollowupRow, ListCard } from "@/components/app/followup-row";
 import { AutoRefresh } from "@/components/app/auto-refresh";
@@ -21,19 +19,16 @@ function greeting(tz: string) {
 }
 
 export default async function DashboardPage() {
-  const user = await requireUser();
-  const profile = await getProfile(user.id);
-  const [stats, upcoming, attention, integrations] = await Promise.all([
-    getDashboardStats(user.id, profile.timezone),
-    getUpcoming(user.id, 6),
-    listFollowups(user.id, "attention", { limit: 5 }),
-    getIntegrations(user.id),
-  ]);
-  const mockChannels = (["whatsapp", "email"] as const).filter((t) => {
-    const i = integrations.find((x) => x.type === t);
-    return !i || i.mode === "mock";
-  });
-  const firstName = (profile.full_name ?? user.email ?? "").split(/[\s@]/)[0];
+  const me = await requireUser();
+  const { profile, stats, upcoming, attention, channelModes } = await api<{
+    stats: DashboardStats;
+    upcoming: FollowupWithContact[];
+    attention: FollowupWithContact[];
+    channelModes: ChannelModes;
+    profile: typeof me.profile;
+  }>("/api/dashboard");
+  const mockChannels = (["whatsapp", "email"] as const).filter((t) => channelModes[t] === "mock");
+  const firstName = (profile.full_name ?? me.user.email ?? "").split(/[\s@]/)[0];
 
   const tiles = [
     { label: "Active", value: stats.active, icon: Repeat, href: "/loops?tab=active", tone: "text-primary" },

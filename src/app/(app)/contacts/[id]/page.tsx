@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Mail, MessageCircle, Plus } from "lucide-react";
-import { requireUser } from "@/lib/auth";
-import { getContact } from "@/lib/data/misc";
-import { listFollowups } from "@/lib/data/followups";
+import { api } from "@/lib/api";
+import type { Contact, FollowupWithContact } from "@shared/types";
 import { PageContainer } from "@/components/app/app-shell";
 import { ContactAvatar } from "@/components/app/badges";
 import { FollowupRow, ListCard } from "@/components/app/followup-row";
@@ -14,12 +13,12 @@ import { DeleteContactButton } from "./delete-contact";
 export const metadata: Metadata = { title: "Contact" };
 
 export default async function ContactPage({ params }: PageProps<"/contacts/[id]">) {
-  const user = await requireUser();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const contact = await getContact(user.id, id);
-  if (!contact) notFound();
-  const loops = await listFollowups(user.id, "all", { contactId: id });
+  const [{ contact }, { items: loops }] = await Promise.all([
+    api<{ contact: Contact }>(`/api/contacts/${id}`),
+    api<{ items: FollowupWithContact[] }>(`/api/followups?filter=all&contactId=${id}`),
+  ]);
   return (
     <PageContainer className="max-w-3xl">
       <Link href="/contacts" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">

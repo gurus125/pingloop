@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createClient } from "@/lib/supabase/client";
+import { apiJson } from "@/lib/client-api";
 import { AuthCard, FormError } from "@/components/auth/auth-card";
 
 export function LoginForm() {
@@ -23,9 +23,9 @@ export function LoginForm() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
-    if (error) {
-      setError(error.message === "Invalid login credentials" ? "That email and password don't match." : error.message);
+    const r = await apiJson("/api/auth/login", "POST", { email: email.trim(), password });
+    if (!r.ok) {
+      setError(r.data.error ?? "Could not sign in");
       setLoading(false);
       return;
     }

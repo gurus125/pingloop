@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
-import { requireUser } from "@/lib/auth";
-import { getProfile, listContacts } from "@/lib/data/misc";
-import { getIntegrations } from "@/lib/channels/integrations";
+import { api, requireUser } from "@/lib/api";
+import type { ContactWithStats, IntegrationView } from "@shared/types";
 import { Composer } from "./composer";
 
 export const metadata: Metadata = { title: "New follow-up" };
 
 export default async function NewPage({ searchParams }: PageProps<"/new">) {
-  const user = await requireUser();
-  const sp = await searchParams;
-  const [profile, contacts, integrations] = await Promise.all([getProfile(user.id), listContacts(user.id), getIntegrations(user.id)]);
+  const [{ profile }, sp, { items: contacts }, { integrations }] = await Promise.all([
+    requireUser(),
+    searchParams,
+    api<{ items: ContactWithStats[] }>("/api/contacts"),
+    api<{ integrations: IntegrationView[] }>("/api/integrations"),
+  ]);
   const mock = {
     whatsapp: (integrations.find((i) => i.type === "whatsapp")?.mode ?? "mock") === "mock",
     email: (integrations.find((i) => i.type === "email")?.mode ?? "mock") === "mock",

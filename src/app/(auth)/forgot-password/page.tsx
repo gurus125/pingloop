@@ -5,7 +5,7 @@ import { Loader2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createClient } from "@/lib/supabase/client";
+import { apiJson } from "@/lib/client-api";
 import { AuthCard, FormError } from "@/components/auth/auth-card";
 
 export default function ForgotPasswordPage() {
@@ -18,11 +18,9 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const { error } = await createClient().auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/auth/callback?next=/auth/update-password`,
-    });
+    const r = await apiJson("/api/auth/forgot-password", "POST", { email: email.trim() });
     setLoading(false);
-    if (error) return setError(error.message);
+    if (!r.ok) return setError(r.data.error ?? "Something went wrong");
     setSent(true);
   }
 
@@ -39,7 +37,7 @@ export default function ForgotPasswordPage() {
       {sent ? (
         <div className="flex flex-col items-center gap-3 py-4 text-center text-sm text-muted-foreground" data-testid="reset-sent">
           <MailCheck className="size-10 text-primary" />
-          If an account exists for {email}, a reset link is on its way. Open it on this device.
+          If an account exists for {email}, a reset link is on its way. It expires in 60 minutes.
         </div>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4">

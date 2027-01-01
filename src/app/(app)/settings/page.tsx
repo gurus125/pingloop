@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, Plug } from "lucide-react";
-import { requireUser } from "@/lib/auth";
-import { getProfile } from "@/lib/data/misc";
-import { getIntegrations } from "@/lib/channels/integrations";
+import { api, requireUser } from "@/lib/api";
+import type { IntegrationView } from "@shared/types";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { MockBadge } from "@/components/app/badges";
@@ -14,8 +13,7 @@ import { NativeServerSetting } from "./native-server";
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const user = await requireUser();
-  const [profile, integrations] = await Promise.all([getProfile(user.id), getIntegrations(user.id)]);
+  const [{ user, profile }, { integrations }] = await Promise.all([requireUser(), api<{ integrations: IntegrationView[] }>("/api/integrations")]);
   const chan = (t: "whatsapp" | "email") => integrations.find((i) => i.type === t);
   return (
     <PageContainer className="max-w-2xl">
@@ -61,7 +59,7 @@ export default async function SettingsPage() {
             <p className="text-xs text-muted-foreground">{user.email}</p>
           </div>
           <div className="flex gap-2">
-            <Link href="/auth/update-password" className="inline-flex h-9 items-center rounded-xl border px-3 text-sm">
+            <Link href="/settings/password" className="inline-flex h-9 items-center rounded-xl border px-3 text-sm">
               Change password
             </Link>
             <SignOutButton />

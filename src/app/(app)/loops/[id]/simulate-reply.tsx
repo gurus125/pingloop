@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FlaskConical, SendHorizontal, Loader2 } from "lucide-react";
-import type { Channel } from "@/lib/types";
+import type { Channel } from "@shared/types";
 
 export function SimulateReply({ followupId, channels }: { followupId: string; channels: Channel[] }) {
   const router = useRouter();

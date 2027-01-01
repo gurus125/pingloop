@@ -2,18 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarX2, Repeat, Timer, Mail, MessageCircle } from "lucide-react";
-import { requireUser } from "@/lib/auth";
-import { getFollowup } from "@/lib/data/followups";
-import { getMessageEvents, getProfile } from "@/lib/data/misc";
-import { resolveChannel } from "@/lib/channels/integrations";
-import { projectSchedule, humanInterval, bodyForAttempt } from "@/lib/engine/schedule";
+import { api, requireUser } from "@/lib/api";
+import { projectSchedule, humanInterval, bodyForAttempt } from "@shared/schedule";
 import { ContactAvatar, FollowupStatusBadge, PriorityFlag, MockBadge } from "@/components/app/badges";
 import { AutoRefresh } from "@/components/app/auto-refresh";
 import { dayLabel, relative, smartDate, timeOnly } from "@/lib/format";
 import { LoopActions } from "./loop-actions";
 import { MessageBubble } from "./message-bubble";
 import { SimulateReply } from "./simulate-reply";
-import type { Channel, Message } from "@/lib/types";
+import type { Channel, Message, FollowupWithContact, MessageEvent } from "@shared/types";
 
 export const metadata: Metadata = { title: "Loop" };
 
@@ -31,16 +28,15 @@ const REASONS: Record<string, string> = {
 };
 
 export default async function LoopPage({ params }: PageProps<"/loops/[id]">) {
-  const user = await requireUser();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const data = await getFollowup(user.id, id);
-  if (!data) notFound();
-  const { followup: f, messages } = data;
-  const [events, profile] = await Promise.all([getMessageEvents(user.id, messages.map((m) => m.id)), getProfile(user.id)]);
+  const [{ profile }, data] = await Promise.all([
+    requireUser(),
+    api<{ followup: FollowupWithContact; messages: Message[]; events: MessageEvent[]; channelModes: Record<string, string> }>(`/api/followups/${id}`),
+  ]);
+  const { followup: f, messages, events } = data;
   const tz = profile.timezone;
-  const modes = await Promise.all((f.channels as Channel[]).map(async (c) => [c, (await resolveChannel(user.id, c)).mode] as const));
-  const mockChannels = modes.filter(([, m]) => m === "mock").map(([c]) => c);
+  const mockChannels = (f.channels as Channel[]).filter((c) => data.channelModes[c] === "mock");
 
   const upcoming =
     f.status === "active" || f.status === "paused"

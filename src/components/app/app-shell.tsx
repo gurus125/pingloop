@@ -5,8 +5,7 @@ import { LayoutGrid, Repeat, Plus, Users, Settings, History, Plug, LogOut } from
 import { cn } from "@/lib/utils";
 import { Logo, LogoMark } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { createClient } from "@/lib/supabase/client";
-import { useRouter } from "next/navigation";
+import { signOut } from "@/lib/client-api";
 import type { ReactNode } from "react";
 
 const NAV = [
@@ -34,12 +33,6 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 
 export function AppShell({ children, email }: { children: ReactNode; email: string | null }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const signOut = async () => {
-    await createClient().auth.signOut();
-    router.replace("/login");
-    router.refresh();
-  };
   const hideMobileNav = pathname === "/new";
 
   return (

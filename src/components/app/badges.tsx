@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Mail, MessageCircle, Check, CheckCheck, Clock, AlertCircle, FlaskConical, ArrowDownLeft, Loader2 } from "lucide-react";
-import type { Channel, FollowupStatus, MessageStatus, Priority } from "@/lib/types";
+import type { Channel, FollowupStatus, MessageStatus, Priority } from "@shared/types";
 import { initials } from "@/lib/format";
 
 export function ChannelIcon({ channel, className }: { channel: Channel; className?: string }) {

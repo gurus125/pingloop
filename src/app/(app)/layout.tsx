@@ -1,7 +1,7 @@
 import { AppShell } from "@/components/app/app-shell";
-import { requireUser } from "@/lib/auth";
+import { requireUser } from "@/lib/api";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireUser();
-  return <AppShell email={user.email}>{children}</AppShell>;
+  const me = await requireUser();
+  return <AppShell email={me.user.email}>{children}</AppShell>;
 }

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { History as HistoryIcon, ArrowDownLeft } from "lucide-react";
-import { requireUser } from "@/lib/auth";
-import { listMessages, getProfile } from "@/lib/data/misc";
+import { api, requireUser } from "@/lib/api";
+import type { MessageWithContext } from "@shared/types";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
 import { ChannelIcon, MessageStatusIcon, messageStatusLabel } from "@/components/app/badges";
 import { ListCard } from "@/components/app/followup-row";
@@ -25,11 +25,12 @@ const FILTERS = [
 ] as const;
 
 export default async function HistoryPage({ searchParams }: PageProps<"/history">) {
-  const user = await requireUser();
   const sp = await searchParams;
   const get = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const current = { channel: get("channel"), status: get("status"), direction: get("direction") };
-  const [items, profile] = await Promise.all([listMessages(user.id, { ...current, q: get("q"), limit: 150 }), getProfile(user.id)]);
+  const qs = new URLSearchParams({ limit: "150" });
+  for (const [k, v] of Object.entries({ ...current, q: get("q") })) if (v) qs.set(k, v);
+  const [{ items }, { profile }] = await Promise.all([api<{ items: MessageWithContext[] }>(`/api/messages?${qs}`), requireUser()]);
   const activeIdx = FILTERS.findIndex((f) => {
     const p = f.params as Record<string, string>;
     return (p.channel ?? undefined) === current.channel && (p.status ?? undefined) === current.status && (p.direction ?? undefined) === current.direction;

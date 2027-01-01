@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Users, Mail, MessageCircle } from "lucide-react";
-import { requireUser } from "@/lib/auth";
-import { listContacts } from "@/lib/data/misc";
+import { api } from "@/lib/api";
+import type { ContactWithStats } from "@shared/types";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
 import { ContactAvatar } from "@/components/app/badges";
 import { ListCard } from "@/components/app/followup-row";
@@ -14,10 +14,9 @@ import { ContactFormDialog } from "./contact-form";
 export const metadata: Metadata = { title: "Contacts" };
 
 export default async function ContactsPage({ searchParams }: PageProps<"/contacts">) {
-  const user = await requireUser();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : undefined;
-  const contacts = await listContacts(user.id, q);
+  const { items: contacts } = await api<{ items: ContactWithStats[] }>(`/api/contacts${q ? `?q=${encodeURIComponent(q)}` : ""}`);
   return (
     <PageContainer>
       <PageHeader title="Contacts" description="People you follow up with. Created automatically when you start a loop." action={<ContactFormDialog />} />

@@ -9,10 +9,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { projectSchedule, humanInterval } from "@/lib/engine/schedule";
+import { projectSchedule, humanInterval } from "@shared/schedule";
 import { smartDate } from "@/lib/format";
 import { ContactAvatar } from "@/components/app/badges";
-import type { Channel, Priority } from "@/lib/types";
+import type { Channel, Priority } from "@shared/types";
 
 interface ContactOption {
   id: string;

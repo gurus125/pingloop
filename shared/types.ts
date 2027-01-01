@@ -82,3 +82,51 @@ export interface MessageWithContext extends Message {
 }
 
 export const PRIORITY_RANK: Record<Priority, number> = { low: 0, normal: 1, high: 2, urgent: 3 };
+
+export interface Profile {
+  id: string;
+  full_name: string | null;
+  timezone: string;
+  default_channels: Channel[];
+  default_interval_minutes: number;
+}
+
+export interface ContactWithStats extends Contact {
+  open_loops: number;
+  total_loops: number;
+  last_activity: Date | null;
+}
+
+export type ChannelModes = Record<Channel, "mock" | "live">;
+
+export interface DashboardStats {
+  total: number;
+  active: number;
+  scheduled: number;
+  paused: number;
+  dueToday: number;
+  overdue: number;
+  completed: number;
+  replied: number;
+  failedMessages: number;
+  sentToday: number;
+  simulatedCount: number;
+}
+
+export interface IntegrationView {
+  type: Channel;
+  mode: "mock" | "live";
+  config: Record<string, unknown>;
+  hasSecret: boolean;
+  status: "unverified" | "ok" | "error";
+  lastError: string | null;
+  lastVerifiedAt: Date | null;
+}
+
+export interface MessageEvent {
+  id: number;
+  message_id: string;
+  event: string;
+  detail: Record<string, unknown> | null;
+  created_at: Date;
+}
