@@ -115,12 +115,12 @@ export function Composer({
   const [customValue, setCustomValue] = useState(String(defaults.intervalMinutes || 1440));
   const [customUnit, setCustomUnit] = useState<"minutes" | "hours" | "days">("minutes");
   const [deadlineDays, setDeadlineDays] = useState<number | "custom">(7);
-  const [deadlineCustom, setDeadlineCustom] = useState(toLocalInput(new Date(Date.now() + 5 * 86400_000)));
+  const [deadlineCustom, setDeadlineCustom] = useState(() => toLocalInput(new Date(Date.now() + 5 * 86400_000)));
   const [priority, setPriority] = useState<Priority>("normal");
   const [maxAttempts, setMaxAttempts] = useState(4);
   const [stopOnReply, setStopOnReply] = useState(true);
   const [scheduleLater, setScheduleLater] = useState(false);
-  const [startAt, setStartAt] = useState(toLocalInput(new Date(Date.now() + 60 * 60_000)));
+  const [startAt, setStartAt] = useState(() => toLocalInput(new Date(Date.now() + 60 * 60_000)));
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -139,11 +139,7 @@ export function Composer({
   const deadline =
     deadlineDays === "custom" ? (deadlineCustom ? new Date(deadlineCustom) : null) : deadlineDays > 0 ? new Date(startDate.getTime() + deadlineDays * 86400_000) : null;
 
-  const timeline = useMemo(
-    () => projectSchedule({ maxAttempts, intervalMinutes: effectiveInterval, deadline, attemptsMade: 0 }, startDate, 8),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [maxAttempts, effectiveInterval, deadline?.getTime(), startDate.getTime() / 60000 | 0],
-  );
+  const timeline = projectSchedule({ maxAttempts, intervalMinutes: effectiveInterval, deadline, attemptsMade: 0 }, startDate, 8);
 
   function pickContact(c: ContactOption) {
     setContactId(c.id);

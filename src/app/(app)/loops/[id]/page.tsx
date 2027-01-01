@@ -17,6 +17,10 @@ import type { Channel, Message } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Loop" };
 
+function isLater(d: Date, ms: number) {
+  return d.getTime() - ms > new Date().getTime();
+}
+
 const REASONS: Record<string, string> = {
   replied: "They replied — loop complete.",
   manual: "Closed manually.",
@@ -159,7 +163,7 @@ export default async function LoopPage({ params }: PageProps<"/loops/[id]">) {
         <div className="chat-wallpaper min-h-64 space-y-2 rounded-2xl border p-3 md:p-4" data-testid="thread">
           {messages.length === 0 && f.status === "active" && (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              First message {f.next_run_at && f.next_run_at.getTime() > Date.now() + 60_000 ? `goes out ${smartDate(f.next_run_at, tz)}` : "is being sent…"}
+              First message {f.next_run_at && isLater(f.next_run_at, 60_000) ? `goes out ${smartDate(f.next_run_at, tz)}` : "is being sent…"}
             </p>
           )}
           {groups.map((g) => (

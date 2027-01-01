@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useClientValue } from "@/hooks/use-client-value";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -30,8 +31,7 @@ export function ProfileForm({
   const [channels, setChannels] = useState(profile.defaultChannels);
   const [interval, setInterval_] = useState(profile.defaultIntervalMinutes);
   const [saving, setSaving] = useState(false);
-  const [deviceTz, setDeviceTz] = useState<string | null>(null);
-  useEffect(() => setDeviceTz(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
+  const deviceTz = useClientValue(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const zones = [...new Set([timezone, ...(deviceTz ? [deviceTz] : []), ...COMMON_TZ])];
 
   async function save(e: React.FormEvent) {

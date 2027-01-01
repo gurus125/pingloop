@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+android
+mobile-shell
+test-results
+playwright-report
+supabase/.temp
+.env*
+!.env.example
