@@ -1,7 +1,11 @@
+"use client";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/client";
 
 /** Full-page navigation to the API, which redirects to Google (PKCE) and back. */
-export function GoogleButton({ next, label = "Continue with Google" }: { next?: string | null; label?: string }) {
+export function GoogleButton({ next, signup = false }: { next?: string | null; signup?: boolean }) {
+  const { t } = useT();
+  const label = t(signup ? "auth.signUpWithGoogle" : "auth.continueWithGoogle");
   const href = `/api/oauth/google/start${next && next.startsWith("/") && !next.startsWith("//") ? `?next=${encodeURIComponent(next)}` : ""}`;
   return (
     <>
@@ -17,7 +21,7 @@ export function GoogleButton({ next, label = "Continue with Google" }: { next?: 
         </a>
       </Button>
       <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
-        <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+        <span className="h-px flex-1 bg-border" /> {t("auth.or")} <span className="h-px flex-1 bg-border" />
       </div>
     </>
   );

@@ -20,7 +20,13 @@ export default async function authRoutes(app: FastifyInstance) {
   // that use "Authorization: Bearer"; browsers rely on the httpOnly cookie only.
   app.post("/register", { config: strict }, async (req, reply) => {
     const b = z
-      .object({ email, password: z.string().max(200), name: z.string().trim().max(120).optional().nullable(), returnToken: z.boolean().optional() })
+      .object({
+        email,
+        password: z.string().max(200),
+        name: z.string().trim().max(120).optional().nullable(),
+        returnToken: z.boolean().optional(),
+        locale: z.enum(["en", "hi"]).optional(), // the language chosen on the sign-up page
+      })
       .parse(req.body);
     const { user, session } = await auth.register(b, meta(req));
     await audit(user.id, "register", req);

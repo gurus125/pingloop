@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       "@server": path.resolve(import.meta.dirname, "server/src"),
       "@shared": path.resolve(import.meta.dirname, "shared"),
+      "@/": path.resolve(import.meta.dirname, "src") + "/",
       "@": path.resolve(import.meta.dirname, "src"),
     },
   },

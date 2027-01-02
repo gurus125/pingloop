@@ -6,6 +6,7 @@ import { timeOnly, relative } from "@/lib/format";
 import type { AttachmentMeta, Channel, MessageStatus } from "@shared/types";
 import { FileText, Paperclip, RotateCw } from "lucide-react";
 import { formatBytes } from "@/components/app/attachment-picker";
+import { useT } from "@/i18n/client";
 
 interface Props {
   tz?: string;
@@ -75,6 +76,7 @@ const EVENT_LABEL: Record<string, string> = {
 
 export function MessageBubble({ message: m, events, tz }: Props) {
   const [open, setOpen] = useState(false);
+  const { t } = useT();
   const out = m.direction === "outbound";
   return (
     <div className={cn("flex", out ? "justify-end" : "justify-start")} data-testid={`bubble-${m.direction}`} data-status={m.status}>
@@ -114,7 +116,7 @@ export function MessageBubble({ message: m, events, tz }: Props) {
         <div className={cn("mt-1 flex items-center justify-end gap-1 text-[11px]", out ? "text-bubble-meta" : "text-muted-foreground")}>
           <span>{timeOnly(m.at, tz)}</span>
           {out && <MessageStatusIcon status={m.status} isMock={m.isMock} channel={m.channel} />}
-          <span className="hidden sm:inline">{messageStatusLabel(m.status, m.channel, m.isMock)}</span>
+          <span className="hidden sm:inline">{messageStatusLabel(m.status, m.channel, m.isMock, t)}</span>
           {m.isMock && <span className="sm:hidden">Simulated</span>}
         </div>
         {open && events.length > 0 && (

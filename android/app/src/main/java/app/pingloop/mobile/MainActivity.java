@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(PingLoopNativePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         bridge.addWebViewListener(new WebViewListener() {

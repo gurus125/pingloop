@@ -8,23 +8,25 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "@/lib/client-api";
 import { PullToRefresh } from "./pull-to-refresh";
 import type { ReactNode } from "react";
+import { useT } from "@/i18n/client";
+import type { MessageKey } from "@/i18n/translate";
 
 const NAV = [
-  { href: "/dashboard", label: "Home", icon: LayoutGrid },
-  { href: "/loops", label: "Loops", icon: Repeat },
-  { href: "/schedule", label: "Schedule", icon: CalendarDays },
-  { href: "/contacts", label: "Contacts", icon: Users },
-  { href: "/history", label: "History", icon: History },
-  { href: "/settings/integrations", label: "Channels", icon: Plug },
-  { href: "/settings", label: "Settings", icon: Settings, exact: true },
+  { href: "/dashboard", label: "nav.home" as MessageKey, icon: LayoutGrid },
+  { href: "/loops", label: "nav.loops" as MessageKey, icon: Repeat },
+  { href: "/schedule", label: "nav.schedule" as MessageKey, icon: CalendarDays },
+  { href: "/contacts", label: "nav.contacts" as MessageKey, icon: Users },
+  { href: "/history", label: "nav.history" as MessageKey, icon: History },
+  { href: "/settings/integrations", label: "nav.channels" as MessageKey, icon: Plug },
+  { href: "/settings", label: "nav.settings" as MessageKey, icon: Settings, exact: true },
 ];
 
 const MOBILE_NAV = [
-  { href: "/dashboard", label: "Home", icon: LayoutGrid },
-  { href: "/loops", label: "Loops", icon: Repeat },
+  { href: "/dashboard", label: "nav.home" as MessageKey, icon: LayoutGrid },
+  { href: "/loops", label: "nav.loops" as MessageKey, icon: Repeat },
   null, // FAB slot
-  { href: "/contacts", label: "Contacts", icon: Users },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/contacts", label: "nav.contacts" as MessageKey, icon: Users },
+  { href: "/settings", label: "nav.settings" as MessageKey, icon: Settings },
 ];
 
 function isActive(pathname: string, href: string, exact?: boolean) {
@@ -35,12 +37,13 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 
 export function AppShell({ children, email }: { children: ReactNode; email: string | null }) {
   const pathname = usePathname();
+  const { t } = useT();
   const hideMobileNav = pathname === "/new";
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_1fr]">
       <a href="#main" className="sr-only z-50 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
-        Skip to content
+        {t("nav.skipToContent")}
       </a>
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col border-r bg-sidebar px-3 py-4 md:flex">
@@ -51,7 +54,7 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
           href="/new"
           className="mb-4 flex h-10 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:brightness-105 active:scale-[0.98]"
         >
-          <Plus className="size-4" /> New follow-up
+          <Plus className="size-4" /> {t("common.newFollowup")}
         </Link>
         <nav className="flex flex-1 flex-col gap-0.5">
           {NAV.map((item) => {
@@ -66,7 +69,7 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
                 )}
               >
                 <item.icon className="size-4" />
-                {item.label}
+                {t(item.label)}
               </Link>
             );
           })}
@@ -77,7 +80,7 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
             <span className="truncate text-xs text-muted-foreground" title={email ?? ""}>
               {email}
             </span>
-            <button onClick={signOut} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Sign out">
+            <button onClick={signOut} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={t("nav.signOut")}>
               <LogOut className="size-4" />
             </button>
           </div>
@@ -91,7 +94,7 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
             <Link href="/dashboard" className="flex items-center gap-2 font-semibold tracking-tight">
               <LogoMark className="size-6" /> PingLoop
             </Link>
-            <Link href="/history" className="rounded-md p-2 text-muted-foreground" aria-label="Message history">
+            <Link href="/history" className="rounded-md p-2 text-muted-foreground" aria-label={t("nav.messageHistory")}>
               <History className="size-5" />
             </Link>
           </div>
@@ -116,13 +119,13 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
                   )}
                 >
                   <item.icon className="size-5" />
-                  {item.label}
+                  {t(item.label)}
                 </Link>
               ) : (
                 <div key={i} className="flex justify-center">
                   <Link
                     href="/new"
-                    aria-label="New follow-up"
+                    aria-label={t("common.newFollowup")}
                     className="-mt-6 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-background transition active:scale-95"
                   >
                     <Plus className="size-6" strokeWidth={2.5} />

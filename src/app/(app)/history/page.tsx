@@ -12,6 +12,7 @@ import { AutoRefresh } from "@/components/app/auto-refresh";
 import { smartDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { LoadMore } from "./load-more";
+import { getI18n } from "@/i18n/server";
 
 export const metadata: Metadata = { title: "Message history" };
 
@@ -26,7 +27,7 @@ const FILTERS = [
 ] as const;
 
 export default async function HistoryPage({ searchParams }: PageProps<"/history">) {
-  const sp = await searchParams;
+  const [sp, { t }] = await Promise.all([searchParams, getI18n()]);
   const get = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const current = { channel: get("channel"), status: get("status"), direction: get("direction") };
   const filterQs = new URLSearchParams();
@@ -92,7 +93,7 @@ export default async function HistoryPage({ searchParams }: PageProps<"/history"
                   </span>
                   <span className="inline-flex items-center gap-1 text-[11px]">
                     <MessageStatusIcon status={m.status} isMock={m.is_mock} channel={m.channel} />
-                    {messageStatusLabel(m.status, m.channel, m.is_mock)}
+                    {messageStatusLabel(m.status, m.channel, m.is_mock, t)}
                   </span>
                 </div>
               </>

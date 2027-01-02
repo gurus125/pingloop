@@ -5,11 +5,13 @@ import { ArrowDownLeft, Loader2 } from "lucide-react";
 import { ChannelIcon, MessageStatusIcon, messageStatusLabel } from "@/components/app/badges";
 import { smartDate } from "@/lib/format";
 import type { MessageWithContext } from "@shared/types";
+import { useT } from "@/i18n/client";
 
 type Row = Omit<MessageWithContext, "created_at" | "sent_at"> & { created_at: string; sent_at: string | null };
 
 /** Cursor pagination: fetches older messages with ?before=<created_at of the last row>. */
 export function LoadMore({ initialCursor, query, tz }: { initialCursor: string | null; query: string; tz: string }) {
+  const { t } = useT();
   const [rows, setRows] = useState<Row[]>([]);
   const [cursor, setCursor] = useState(initialCursor);
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,7 @@ export function LoadMore({ initialCursor, query, tz }: { initialCursor: string |
                 <span className="text-[11px] text-muted-foreground tabular-nums">{smartDate(m.sent_at ?? m.created_at, tz)}</span>
                 <span className="inline-flex items-center gap-1 text-[11px]">
                   <MessageStatusIcon status={m.status} isMock={m.is_mock} channel={m.channel} />
-                  {messageStatusLabel(m.status, m.channel, m.is_mock)}
+                  {messageStatusLabel(m.status, m.channel, m.is_mock, t)}
                 </span>
               </div>
             </Link>

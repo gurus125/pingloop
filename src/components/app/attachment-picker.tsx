@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { FileText, Loader2, Paperclip, X } from "lucide-react";
 import type { AttachmentMeta } from "@shared/types";
+import { useT } from "@/i18n/client";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const SERVER_TYPES = ["image/jpeg", "image/png", "application/pdf"];
@@ -45,6 +46,7 @@ export function AttachmentPicker({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const { t } = useT();
 
   async function pick(file: File | undefined) {
     if (!file) return;
@@ -98,9 +100,9 @@ export function AttachmentPicker({
           )}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{value.filename}</span>
-            <span className="block text-[11px] text-muted-foreground">{formatBytes(value.size_bytes)} · sent with the first message</span>
+            <span className="block text-[11px] text-muted-foreground">{formatBytes(value.size_bytes)} · {t("composer.sentWithFirst")}</span>
           </span>
-          <button type="button" onClick={remove} className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Remove attachment">
+          <button type="button" onClick={remove} className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={t("composer.removeAttachment")}>
             <X className="size-4" />
           </button>
         </div>
@@ -113,12 +115,12 @@ export function AttachmentPicker({
           data-testid="attach"
         >
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Paperclip className="size-3.5" />}
-          {busy ? "Attaching…" : "Attach image or PDF"}
+          {busy ? t("composer.attaching") : t("composer.attach")}
         </button>
       )}
       {value && whatsapp && (
         <p className="text-right text-[11px] text-muted-foreground">
-          WhatsApp delivers files inside the 24-hour reply window, or with an image/document template set up in Channels.
+          {t("composer.whatsappFileHint")}
         </p>
       )}
     </div>

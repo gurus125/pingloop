@@ -30,10 +30,23 @@ This build environment has no Android emulator (no KVM), so this checklist hasn'
 - Target API level: 37 (current Capacitor template). Content rating questionnaire: business/productivity.
 
 ## Push notifications (reply alerts)
-The server side is done: device registration (`POST /api/devices`), an FCM HTTP v1 sender, and a notification when a contact replies. Tested against fake Google OAuth and FCM servers. To turn it on:
-1. Create a Firebase project, add an Android app with package `app.pingloop.mobile`, and download `google-services.json` into `android/app/`.
-2. Add the plugin: run `npm i @capacitor/push-notifications`, then `npx cap sync android`. The Capacitor Android template applies the Google services Gradle plugin when `google-services.json` is present.
-3. Register the token in the web app (for example in `src/components/native-bridge.tsx`): call `PushNotifications.requestPermissions()`, then `register()`, and on `registration` POST `{ token, platform: "android" }` to `/api/devices`. On `pushNotificationActionPerformed`, navigate to `notification.data.url`.
-4. On the API, set `FCM_SERVICE_ACCOUNT_JSON` (a service account key from Firebase → Project settings → Service accounts, as raw JSON or base64).
+Push is built on both the server and the app. It switches on when you add a Firebase project:
+1. Create a Firebase project and add an Android app with package `app.pingloop.mobile`. Download `google-services.json` into `android/app/`, then rebuild (`npx cap sync android && cd android && ./gradlew assembleRelease`). The Gradle build applies the Google services plugin only when that file exists.
+2. On the API, set `FCM_SERVICE_ACCOUNT_JSON`. This is a service account key from Firebase → Project settings → Service accounts, as raw JSON or base64.
 
-Without a `google-services.json` the plugin would crash the app, which is why the shipped APK doesn't include it.
+What the app does (`src/components/app/push-registrar.tsx`):
+- It first checks, through the native `PingLoopNative.pushConfigured()`, that the build contains a Firebase project. Without one it never calls push registration. That is why the shipped debug APK, which has no `google-services.json`, runs safely with push switched off.
+- A card on the dashboard asks for notification permission (Android 13+). The system dialog never appears uninvited, and "Not now" is remembered.
+- Once permission is granted, the token is re-registered with `POST /api/devices` on every start, because tokens rotate.
+- Tapping a reply notification opens that loop (`data.url`). Only same-site paths are followed.
+
+The server side is tested against fake Google OAuth and FCM servers. **End to end with a real Firebase project is untested here.** Check it on a device with the manual test plan.
+
+## App lock (fingerprint / face / PIN)
+Turn it on in **Settings → Security → App lock**. It appears only in the Android app, and only when the phone has a screen lock.
+- PingLoop asks for your fingerprint, face or device PIN when you open the app, and again after more than a minute in the background. A quick trip to another app doesn't re-prompt.
+- The screen is covered the moment the app goes to the background. With the lock on, `FLAG_SECURE` also hides PingLoop in Recents and blocks screenshots.
+- Native side: `PingLoopNativePlugin.java`, using AndroidX `BiometricPrompt` with `BIOMETRIC_STRONG | DEVICE_CREDENTIAL` on Android 11+ and `BIOMETRIC_WEAK | DEVICE_CREDENTIAL` on Android 8–10.
+- This is a privacy lock for an unlocked phone, not encryption. Your session stays signed in. To cut off a lost phone, use Settings → Security → sign out other devices.
+
+Manual check: turn the lock on, close the app from Recents, reopen, cancel the prompt (it stays locked), then unlock. Switch apps for 10 seconds (no prompt), then for 2 minutes (prompt).

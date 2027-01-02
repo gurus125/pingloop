@@ -1,6 +1,6 @@
 # PingLoop — Progress
 
-Detailed task tracking lives in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md): **122 of 131 tasks done, 1 partial (push: needs Firebase), 1 blocked (device testing: no KVM), 7 open (all P2)**. Every P0 and every unblocked P1 is done.
+Detailed task tracking lives in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md): **129 of 131 tasks done**. One is partial: push is built but needs your Firebase project to switch on. One is blocked: running on a device/emulator, since this container has no KVM.
 
 ## Milestones
 | # | Milestone | Status |
@@ -19,6 +19,10 @@ Detailed task tracking lives in [PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md): 
 | 12 | Push notifications | 🟡 server done and tested; app needs your Firebase project |
 | 13 | Accessibility and performance: axe WCAG 2.1 AA clean; Lighthouse 94–100 | ✅ |
 
-## Open items (P2 / external)
-- Needs your accounts or hardware: device testing of the APK; push in the app (Firebase); Sign in with Google and Gmail/Outlook OAuth sending (OAuth apps); real Meta/Resend traffic.
-- Not started: media attachments on WhatsApp, IMAP reply polling, i18n (Hindi), biometric app lock, soft delete with undo.
+## Open items
+- **Needs your accounts or hardware:**
+  - running the APK on a real device;
+  - switching push on (`google-services.json` + `FCM_SERVICE_ACCOUNT_JSON`);
+  - Google/Microsoft OAuth client IDs for Google sign-in and Gmail/Outlook sending (Gmail's restricted scope also needs Google verification);
+  - real Meta/Resend traffic.
+- **Review:** the Hindi translation should be checked by a native speaker before launch.

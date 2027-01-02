@@ -30,7 +30,7 @@ function normEmail(e: string) {
   return e.trim().toLowerCase();
 }
 
-export async function register(input: { email: string; password: string; name?: string | null }, meta: Meta) {
+export async function register(input: { email: string; password: string; name?: string | null; locale?: "en" | "hi" }, meta: Meta) {
   const email = normEmail(input.email);
   await assertPasswordOk(input.password, email);
   const hash = await hashPassword(input.password);
@@ -40,7 +40,7 @@ export async function register(input: { email: string; password: string; name?: 
       const [u] = await tx<AuthUser[]>`
         insert into users (email, password_hash) values (${email}, ${hash})
         returning id, email, email_verified_at, created_at`;
-      await tx`insert into profiles (id, full_name) values (${u.id}, ${input.name?.trim() || email.split("@")[0]})`;
+      await tx`insert into profiles (id, full_name, locale) values (${u.id}, ${input.name?.trim() || email.split("@")[0]}, ${input.locale ?? "en"})`;
       return u;
     });
   } catch (e) {

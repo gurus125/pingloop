@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { api, requireUser } from "@/lib/api";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
+import { AppLockSetting } from "@/components/app/app-lock-setting";
 import { Sessions, DataControls, ChangeEmail, TwoFactor, ApiTokens, type SessionRow, type ApiTokenRow } from "./controls";
 
 export const metadata: Metadata = { title: "Security & data" };
@@ -21,6 +22,7 @@ export default async function SecurityPage() {
       </Link>
       <PageHeader title="Security & data" />
       <div className="space-y-6">
+        <AppLockSetting />
         <Sessions items={items.map((s) => ({ ...s, last_used_at: new Date(s.last_used_at).toISOString(), created_at: new Date(s.created_at).toISOString() }))} />
         <TwoFactor enabled={mfa.enabled} recoveryCodesLeft={mfa.recoveryCodesLeft} />
         <ChangeEmail current={me.user.email} />

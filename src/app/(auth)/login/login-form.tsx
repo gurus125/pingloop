@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { apiJson } from "@/lib/client-api";
 import { AuthCard, FormError } from "@/components/auth/auth-card";
 import { GoogleButton } from "@/components/auth/google-button";
+import { useT } from "@/i18n/client";
 
 export function LoginForm({
   next,
@@ -27,6 +28,7 @@ export function LoginForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(initialError);
+  const { t } = useT();
   const [loading, setLoading] = useState(false);
   // Two-factor step
   const [mfaChallenge, setMfaChallenge] = useState<string | null>(initialChallenge);
@@ -146,13 +148,13 @@ export function LoginForm({
 
   return (
     <AuthCard
-      title="Welcome back"
-      subtitle="Sign in to keep your follow-ups moving."
+      title={t("auth.welcomeBack")}
+      subtitle={t("auth.signInSubtitle")}
       footer={
         <>
-          New to PingLoop?{" "}
+          {t("auth.newHere")}{" "}
           <Link href="/signup" className="font-medium text-foreground underline-offset-4 hover:underline">
-            Create an account
+            {t("auth.createAccountLink")}
           </Link>
         </>
       }
@@ -160,24 +162,24 @@ export function LoginForm({
       <form onSubmit={onSubmit} className="space-y-4">
         {google && <GoogleButton next={next} />}
         <div className="space-y-1.5">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{t("auth.email")}</Label>
           <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password">{t("auth.password")}</Label>
             <Link href="/forgot-password" className="text-xs text-muted-foreground hover:text-foreground">
-              Forgot password?
+              {t("auth.forgotPassword")}
             </Link>
           </div>
           <PasswordInput id="password" autoComplete="current-password" required value={password} onChange={setPassword} className="h-11" />
         </div>
         <FormError message={error} />
         <Button type="submit" className="h-11 w-full text-[15px]" disabled={loading}>
-          {loading && <Loader2 className="animate-spin" />} Sign in
+          {loading && <Loader2 className="animate-spin" />} {t("auth.signIn")}
         </Button>
         <button type="button" onClick={() => setMagic("form")} className="w-full text-center text-xs text-muted-foreground hover:text-foreground" data-testid="use-magic-link">
-          Email me a sign-in link instead
+          {t("auth.emailLinkInstead")}
         </button>
       </form>
     </AuthCard>

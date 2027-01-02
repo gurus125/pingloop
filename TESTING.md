@@ -1,6 +1,6 @@
 # Testing PingLoop
 
-**144 unit + integration tests and 23 browser end-to-end tests**, all running against **real infrastructure**: PostgreSQL, Redis and Mailpit from `docker-compose.dev.yml`. Only third-party APIs that need credentials are faked: Meta's Graph API, Google OAuth/FCM and Have I Been Pwned are replaced by local HTTP servers that follow their documented contracts. CI (`.github/workflows/ci.yml`) runs everything on every push, including e2e against a **production build**.
+**178 unit + integration tests and 28 browser end-to-end tests**, all running against **real infrastructure**: PostgreSQL, Redis, Mailpit and GreenMail (IMAP) from `docker-compose.dev.yml`. Only third-party APIs that need credentials are faked: Meta's Graph API, Google OAuth/OIDC/FCM and Have I Been Pwned are replaced by local HTTP servers that follow their documented contracts. CI (`.github/workflows/ci.yml`) runs everything on every push, including e2e against a **production build**.
 
 Start the infrastructure, then apply migrations:
 
@@ -12,7 +12,7 @@ docker compose -f docker-compose.dev.yml up -d
 npm run db:migrate
 ```
 
-Unit and integration tests (144). They use an isolated `pingloop_test` database:
+Unit and integration tests (178). They use an isolated `pingloop_test` database:
 
 ```bash
 npm test
@@ -51,13 +51,23 @@ Integration tests run in their own database (`tests/global-setup.ts` creates and
 ## Results (latest run)
 | Suite | Result |
 |---|---|
-| Unit + integration | 144/144 passing; coverage on server + shared: ~77% statements, ~82% lines (CI fails below 75/62/78/80 for statements/branches/functions/lines) |
+| Unit + integration | 178/178 passing; coverage on server + shared: 82% statements, 70% branches, 85% functions, 87% lines (CI fails below 75/62/78/80) |
 | E2E (Playwright, Pixel 7, production build) | 23/23 passing |
 | Accessibility (axe, WCAG 2.1 AA, 16 screens) | 0 serious or critical violations |
 | Lighthouse mobile (login / landing) | Performance 96 / 94, Accessibility 100 / 98, Best Practices 100, SEO 100 |
 | Load test | 10,000 loops → 10,000 messages, **0 duplicates, 0 missed**, ~600 loops/s with 4 workers |
 | Backup/restore | `scripts/backup.sh` → `pg_restore` into a fresh DB verified (users, loops, migrations intact) |
 | Docker | API image builds and boots (368 MB); web image builds in CI |
+
+## New in this batch
+| File | Tests | What it proves |
+|---|---|---|
+| `soft-delete.test.ts` | 5 | deleted loops stop sending, vanish from lists, counts and history, restore exactly, purge after 30 days, owner-only |
+| `imap.test.ts` | 3 | a real IMAP server (GreenMail): an in-thread reply completes the loop, unrelated mail is never stored, UID cursor, failures recorded |
+| `oauth.test.ts` | 7 | Google sign-in against a fake OIDC provider (RS256 JWKS, PKCE, nonce, state, audience, expiry, verified-email linking, 2FA, no open redirect); Gmail sending over XOAUTH2 with refreshed tokens; revocation fails clearly |
+| `attachments.test.ts` | 9 | byte-sniffed uploads, quota, sandboxed owner-only downloads, WhatsApp media upload/caching/captions/media templates and honest "not attached" notes, email attachments via Mailpit, retention |
+| `locale.test.ts` | 2 | language saved at sign-up and via the profile |
+| `unit/i18n.test.ts` | 4 | Accept-Language negotiation, interpolation, Hindi plural rules, dictionary completeness and placeholders |
 
 ## Integration test files
 | File | Tests | Covers |

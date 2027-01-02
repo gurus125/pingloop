@@ -92,6 +92,7 @@ export const PRIORITY_RANK: Record<Priority, number> = { low: 0, normal: 1, high
 export interface Profile {
   id: string;
   full_name: string | null;
+  locale?: "en" | "hi";
   timezone: string;
   default_channels: Channel[];
   default_interval_minutes: number;

@@ -6,6 +6,8 @@ import { NativeBridge } from "@/components/native-bridge";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { I18nProvider } from "@/i18n/client";
+import { getI18n } from "@/i18n/server";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -31,12 +33,14 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Per-request CSP nonce from src/proxy.ts (also makes every page render per request).
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const [nonce, { locale, messages }] = await Promise.all([headers().then((h) => h.get("x-nonce") ?? undefined), getI18n()]);
   return (
-    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang={locale} suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full bg-background">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange nonce={nonce}>
-          <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
+          <I18nProvider locale={locale} messages={messages}>
+            <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
+          </I18nProvider>
           <NativeBridge />
           <ServiceWorkerRegister />
           <Toaster position="top-center" richColors closeButton />

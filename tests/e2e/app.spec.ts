@@ -132,6 +132,82 @@ test.describe("follow-up loops", () => {
     expect(file.suggestedFilename()).toBe("Quote March.pdf");
   });
 
+  test("Hindi: choose it on the sign-up page, keep it after sign-up, switch back in Settings", async ({ page }) => {
+    await page.goto("/signup");
+    await page.waitForLoadState("networkidle");
+    await page.getByTestId("lang-hi").click();
+    await expect(page.getByRole("heading", { name: "अपना खाता बनाएँ" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "hi");
+    await page.fill("#name", "आशा");
+    await page.fill("#email", `hindi-${Date.now()}@example.com`);
+    await page.fill("#password", "Correct-Horse-9");
+    await page.getByRole("button", { name: "खाता बनाएँ" }).click();
+    await page.waitForURL(/\/dashboard/);
+    await expect(page.getByRole("heading", { name: "अभी कोई फ़ॉलो-अप बाकी नहीं" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "होम" }).first()).toBeVisible();
+
+    // The language is saved on the profile: a fresh browser (no cookie) adopts it after sign-in.
+    await page.context().clearCookies({ name: "pl_locale" });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "अभी कोई फ़ॉलो-अप बाकी नहीं" })).toBeVisible();
+
+    await page.goto("/settings");
+    await page.getByTestId("language-card").getByTestId("lang-en").click();
+    await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  });
+
+  test("app lock (Android app): turn on, locked at launch until the device check passes, re-locks after a minute away", async ({ page }) => {
+    // Stand-in for the native plugin (PingLoopNativePlugin.java); sessionStorage survives reloads.
+    await page.addInitScript(() => {
+      const log = (e: string) => sessionStorage.setItem("mock_log", (sessionStorage.getItem("mock_log") ?? "") + e + ";");
+      window.__pingloopNativeMock = {
+        biometricStatus: async () => ({ available: true, reason: "ok" }),
+        authenticate: async () => {
+          log("auth");
+          if (sessionStorage.getItem("mock_allow") === "0") throw new Error("cancelled");
+          return { ok: true };
+        },
+        setSecureScreen: async ({ enabled }) => log(`secure:${enabled}`),
+        pushConfigured: async () => ({ configured: false }),
+      };
+    });
+    await page.clock.install();
+    await signUp(page);
+    await page.goto("/settings/security");
+    await page.getByTestId("app-lock-toggle").click();
+    await expect(page.getByText("App lock is on")).toBeVisible();
+
+    // "Relaunch" with the device check failing: the app stays covered.
+    await page.evaluate(() => sessionStorage.setItem("mock_allow", "0"));
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("app-lock")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "PingLoop is locked" })).toBeVisible();
+    await page.evaluate(() => sessionStorage.setItem("mock_allow", "1"));
+    await page.getByTestId("app-unlock").click();
+    await expect(page.getByTestId("app-lock")).toHaveCount(0);
+
+    const setVisibility = (state: "hidden" | "visible") =>
+      page.evaluate((s) => {
+        Object.defineProperty(document, "visibilityState", { value: s, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    // Hidden → covered at once (Recents thumbnail); back within a minute → no prompt.
+    const authsBefore = (await page.evaluate(() => sessionStorage.getItem("mock_log")))!.split("auth").length;
+    await setVisibility("hidden");
+    await expect(page.getByTestId("app-lock")).toBeVisible();
+    await setVisibility("visible");
+    await expect(page.getByTestId("app-lock")).toHaveCount(0);
+    expect((await page.evaluate(() => sessionStorage.getItem("mock_log")))!.split("auth").length).toBe(authsBefore);
+    // Away for two minutes → asks again.
+    await setVisibility("hidden");
+    await page.clock.fastForward("02:00");
+    await page.evaluate(() => sessionStorage.setItem("mock_allow", "0"));
+    await setVisibility("visible");
+    await expect(page.getByTestId("app-lock")).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("mock_log"))).toContain("secure:true");
+  });
+
   test("delete can be undone from the toast and restored from the Deleted tab", async ({ page }) => {
     await signUp(page);
     await createLoop(page, { name: "Undo Me", phone: "+91 90000 77777", channel: "whatsapp", message: "Please undo", everyMinutes: 600 });

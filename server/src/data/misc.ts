@@ -106,7 +106,7 @@ export interface Profile {
   email_signature: string | null;
 }
 
-const PROFILE_COLS = "id, full_name, timezone, default_channels, default_interval_minutes, quiet_hours_start, quiet_hours_end, business_days_only, email_signature";
+const PROFILE_COLS = "id, full_name, timezone, default_channels, default_interval_minutes, quiet_hours_start, quiet_hours_end, business_days_only, email_signature, locale";
 
 export async function getProfile(userId: string): Promise<Profile> {
   const [p] = await sql<Profile[]>`select ${sql.unsafe(PROFILE_COLS)} from profiles where id = ${userId}`;

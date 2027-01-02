@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { getI18n } from "@/i18n/server";
+import type { MessageKey } from "@/i18n/translate";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CalendarDays, Plus, Repeat } from "lucide-react";
@@ -13,20 +15,23 @@ import { SearchInput } from "@/components/app/search-input";
 import { cn } from "@/lib/utils";
 import { DeletedRow } from "./deleted-row";
 
-export const metadata: Metadata = { title: "Loops" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t("loops.title") };
+}
 
-const TABS: { key: FollowupListFilter; label: string; empty: string }[] = [
-  { key: "active", label: "Active", empty: "No loops are mid-conversation right now." },
-  { key: "scheduled", label: "Scheduled", empty: "Nothing scheduled. Schedule a first message from More options when composing." },
-  { key: "paused", label: "Paused", empty: "No paused loops." },
-  { key: "completed", label: "Completed", empty: "Completed and cancelled loops will appear here." },
-  { key: "attention", label: "Attention", empty: "Nothing needs attention — no overdue or failed loops." },
-  { key: "all", label: "All", empty: "No loops yet." },
-  { key: "deleted", label: "Deleted", empty: "Nothing deleted in the last 30 days." },
+const TABS: { key: FollowupListFilter; label: MessageKey; empty: MessageKey }[] = [
+  { key: "active", label: "loops.tabActive", empty: "loops.emptyActive" },
+  { key: "scheduled", label: "loops.tabScheduled", empty: "loops.emptyScheduled" },
+  { key: "paused", label: "loops.tabPaused", empty: "loops.emptyPaused" },
+  { key: "completed", label: "loops.tabCompleted", empty: "loops.emptyCompleted" },
+  { key: "attention", label: "loops.tabAttention", empty: "loops.emptyAttention" },
+  { key: "all", label: "loops.tabAll", empty: "loops.emptyAll" },
+  { key: "deleted", label: "loops.tabDeleted", empty: "loops.emptyDeleted" },
 ];
 
 export default async function LoopsPage({ searchParams }: PageProps<"/loops">) {
-  const sp = await searchParams;
+  const [sp, { t: tr }] = await Promise.all([searchParams, getI18n()]);
   const tabKey = (typeof sp.tab === "string" ? sp.tab : "active") as FollowupListFilter;
   const tab = TABS.find((t) => t.key === tabKey) ?? TABS[0];
   const q = typeof sp.q === "string" ? sp.q : undefined;
@@ -36,12 +41,12 @@ export default async function LoopsPage({ searchParams }: PageProps<"/loops">) {
     <PageContainer>
       <AutoRefresh />
       <PageHeader
-        title="Loops"
-        description="Every follow-up PingLoop is running for you."
+        title={tr("loops.title")}
+        description={tr("loops.description")}
         action={
           <div className="flex gap-2">
             <Link href="/schedule" className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium">
-              <CalendarDays className="size-4" /> Schedule
+              <CalendarDays className="size-4" /> {tr("nav.schedule")}
             </Link>
             <Link href="/new" className="hidden h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-semibold text-primary-foreground md:inline-flex">
               <Plus className="size-4" /> New
@@ -61,7 +66,7 @@ export default async function LoopsPage({ searchParams }: PageProps<"/loops">) {
               t.key === tab.key && "bg-foreground text-background hover:text-background",
             )}
           >
-            {t.label}
+            {tr(t.label)}
           </Link>
         ))}
       </div>
@@ -89,7 +94,7 @@ export default async function LoopsPage({ searchParams }: PageProps<"/loops">) {
       ) : (
         <div className="flex flex-col items-center rounded-2xl border border-dashed px-6 py-14 text-center">
           <Repeat className="mb-3 size-8 text-muted-foreground/60" />
-          <p className="text-sm text-muted-foreground">{q ? `No loops match “${q}”.` : tab.empty}</p>
+          <p className="text-sm text-muted-foreground">{q ? `No loops match “${q}”.` : tr(tab.empty)}</p>
         </div>
       )}
     </PageContainer>

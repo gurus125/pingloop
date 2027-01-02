@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AttachmentPicker } from "@/components/app/attachment-picker";
+import { useT } from "@/i18n/client";
 import type { AttachmentMeta } from "@shared/types";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -195,6 +196,7 @@ export function Composer({
   const [submitting, setSubmitting] = useState(false);
   // One key per compose session: a retried submit (flaky network) can't create a second loop.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const { t } = useT();
 
   const suggestions = useMemo(() => {
     const q = name.trim().toLowerCase();
@@ -283,25 +285,25 @@ export function Composer({
     <div className="flex min-h-dvh flex-col md:min-h-0">
       {/* Top bar (mobile) */}
       <div className="pt-safe sticky top-0 z-20 border-b bg-background/90 backdrop-blur md:hidden"><div className="flex h-12 items-center gap-2 px-2">
-        <button onClick={() => router.back()} className="rounded-md p-2" aria-label="Back">
+        <button onClick={() => router.back()} className="rounded-md p-2" aria-label={t("common.back")}>
           <ArrowLeft className="size-5" />
         </button>
-        <span className="font-semibold">New follow-up</span>
+        <span className="font-semibold">{t("composer.title")}</span>
       </div></div>
 
       <div className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-40 md:px-8 md:pt-8 md:pb-12">
         <div className="mb-6 hidden md:block">
           <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
-            ← Back
+            ← {t("common.back")}
           </Link>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">New follow-up</h1>
-          <p className="text-sm text-muted-foreground">Write it once. PingLoop keeps following up until they reply.</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{t("composer.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("composer.subtitle")}</p>
         </div>
 
         <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-6">
             {/* Recipient */}
-            <Section icon={UserRound} title="To">
+            <Section icon={UserRound} title={t("composer.to")}>
               <div className="overflow-visible rounded-2xl border bg-card">
                 <div className="relative flex items-center gap-3 border-b px-3">
                   <ContactAvatar name={name || "?"} className="size-8 text-xs" />
@@ -380,7 +382,7 @@ export function Composer({
             </Section>
 
             {/* Channel */}
-            <Section icon={Send} title="Send via">
+            <Section icon={Send} title={t("composer.sendVia")}>
               <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Channel">
                 {([
                   { v: "whatsapp", label: "WhatsApp", icon: MessageCircle, color: "text-[#1fa855]" },
@@ -435,7 +437,7 @@ export function Composer({
             </Section>
 
             {/* Message */}
-            <Section icon={MessageCircle} title="Message">
+            <Section icon={MessageCircle} title={t("composer.message")}>
               <div className="chat-wallpaper space-y-3 rounded-2xl border p-3">
                 {channels.includes("email") && (
                   <input
@@ -557,7 +559,7 @@ export function Composer({
             </Section>
 
             {/* Cadence */}
-            <Section icon={Repeat} title="Follow up every" aside={<span className="text-xs text-muted-foreground">{humanInterval(effectiveInterval)}</span>}>
+            <Section icon={Repeat} title={t("composer.followUpEvery")} aside={<span className="text-xs text-muted-foreground">{humanInterval(effectiveInterval)}</span>}>
               <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
                 {CADENCES.map((c) => (
                   <Chip
@@ -602,7 +604,7 @@ export function Composer({
             </Section>
 
             {/* Deadline */}
-            <Section icon={CalendarX2} title="Deadline" aside={deadline && <span className="text-xs text-muted-foreground">{smartDate(deadline)}</span>}>
+            <Section icon={CalendarX2} title={t("composer.deadline")} aside={deadline && <span className="text-xs text-muted-foreground">{smartDate(deadline)}</span>}>
               <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
                 {DEADLINES.map((d) => (
                   <Chip key={d.days} on={deadlineDays === d.days} onClick={() => setDeadlineDays(d.days)} testId={`deadline-${d.days}`}>
@@ -621,7 +623,7 @@ export function Composer({
 
             {/* Priority + attempts */}
             <div className="grid gap-6 sm:grid-cols-2">
-              <Section icon={Flag} title="Priority">
+              <Section icon={Flag} title={t("composer.priority")}>
                 <div className="grid grid-cols-4 gap-1 rounded-xl border bg-muted/40 p-1">
                   {PRIORITIES.map((p) => (
                     <button
@@ -639,7 +641,7 @@ export function Composer({
                   ))}
                 </div>
               </Section>
-              <Section icon={Clock} title="Max messages">
+              <Section icon={Clock} title={t("composer.maxMessages")}>
                 <div className="flex h-10 items-center justify-between rounded-xl border bg-card px-1">
                   <button type="button" aria-label="Fewer" onClick={() => setMaxAttempts((n) => Math.max(1, n - 1))} className="size-8 rounded-lg text-lg hover:bg-muted">
                     −
@@ -657,7 +659,7 @@ export function Composer({
             {/* Advanced */}
             <div className="rounded-2xl border bg-card">
               <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium">
-                More options
+                {t("composer.moreOptions")}
                 <ChevronDown className={cn("size-4 transition", showAdvanced && "rotate-180")} />
               </button>
               {showAdvanced && (
@@ -729,7 +731,7 @@ export function Composer({
               className="mt-4 hidden h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-bold tracking-wide text-primary-foreground shadow-lg shadow-primary/25 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-50 md:flex"
             >
               {submitting ? <Loader2 className="size-5 animate-spin" /> : <Check className="size-5" strokeWidth={3} />}
-              DONE – START FOLLOW-UP
+              {t("composer.submit")}
             </button>
           </aside>
         </div>
@@ -745,7 +747,7 @@ export function Composer({
           className="mb-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-bold tracking-wide text-primary-foreground shadow-lg shadow-primary/25 transition active:scale-[0.99] disabled:opacity-50"
         >
           {submitting ? <Loader2 className="size-5 animate-spin" /> : <Check className="size-5" strokeWidth={3} />}
-          DONE – START FOLLOW-UP
+          {t("composer.submit")}
         </button>
       </div>
     </div>

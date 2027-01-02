@@ -135,7 +135,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] A11Y-02 P1: Keyboard/focus audit; labels on every icon button.
 - [x] A11Y-03 P1: Colour-contrast audit (WCAG AA) in both themes.
 - [x] A11Y-04 P1: `prefers-reduced-motion` support.
-- [ ] A11Y-05 P2: i18n framework (English, Hindi).
+- [x] A11Y-05 P2: i18n framework (English, Hindi). Typed dictionaries, cookie + profile + Accept-Language, `<html lang>`; main screens translated (docs/I18N.md). Hindi needs a native-speaker review.
 
 ## 10. Performance (PERF)
 - [x] PERF-01 P1: Lighthouse mobile audit (target ≥ 90 performance/accessibility/best practices).
@@ -164,13 +164,13 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 
 ## 13. Android (AND)
 - [!] AND-01 P1: Run on an emulator/device. **Blocked here: no KVM.** Manual test plan written in docs/ANDROID.md.
-- [~] AND-02 P1: Push notifications on reply (Capacitor Push + FCM). Server side done and tested; app side needs your Firebase project (steps in docs/ANDROID.md).
+- [~] AND-02 P1: Push notifications on reply (Capacitor Push + FCM). Built on both sides: token registration, permission card, tap opens the loop; guarded so builds without Firebase never register. **Activate with your `google-services.json` + `FCM_SERVICE_ACCOUNT_JSON`.** Not tested end to end against a real Firebase project.
 - [x] AND-03 P1: Android App Links (open `/loops/:id` from emails and notifications).
 - [x] AND-04 P1: Automate version bumps; signing via CI secrets.
 - [x] AND-05 P1: Play Store listing assets (icon 512, feature graphic, screenshots), Data safety form notes.
 - [x] AND-06 P1: Share target: share text from any app into the composer.
 - [x] AND-07 P1: Keyboard-resize and back-gesture behaviour; safe areas on gesture-nav devices.
-- [ ] AND-08 P2: Biometric app lock.
+- [x] AND-08 P2: Biometric app lock (fingerprint/face/PIN, re-lock after 60 s away, covered in Recents, FLAG_SECURE). Web flow tested in e2e with a stand-in plugin; native prompt needs a device check.
 - [x] AND-09 P1: Rebuild the debug APK after these changes; verify its manifest.
 
 ## 14. Documentation and legal (DOC)

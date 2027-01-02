@@ -217,6 +217,11 @@ export default async function miscRoutes(app: FastifyInstance) {
 
   app.get("/profile", async (req) => ({ profile: await getProfile(userId(req)), email: req.auth!.user.email }));
   app.put("/profile", async (req) => ({ profile: await updateProfile(userId(req), profileSchema.parse(req.body)) }));
+  app.put("/profile/locale", async (req) => {
+    const { locale } = z.object({ locale: z.enum(["en", "hi"]) }).parse(req.body);
+    await sql`update profiles set locale = ${locale} where id = ${userId(req)}`;
+    return { ok: true, locale };
+  });
 }
 
 export function channelModes(rows: { type: string; mode: string }[]) {
