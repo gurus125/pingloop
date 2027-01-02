@@ -29,6 +29,11 @@ jobs:
       mailpit:
         image: axllent/mailpit:latest
         ports: ["1025:1025", "8025:8025"]
+      greenmail:
+        image: greenmail/standalone:2.1.3
+        env:
+          GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled"
+        ports: ["3143:3143", "3025:3025"]
     env:
       APP_URL: http://localhost:3000
       BACKEND_URL: http://127.0.0.1:4000

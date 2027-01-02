@@ -361,12 +361,25 @@ export function WhatsAppForm({
   );
 }
 
+const IMAP_PRESETS: Record<string, { host: string; port: number }> = {
+  "gmail.com": { host: "imap.gmail.com", port: 993 },
+  "googlemail.com": { host: "imap.gmail.com", port: 993 },
+  "outlook.com": { host: "outlook.office365.com", port: 993 },
+  "hotmail.com": { host: "outlook.office365.com", port: 993 },
+  "live.com": { host: "outlook.office365.com", port: 993 },
+  "yahoo.com": { host: "imap.mail.yahoo.com", port: 993 },
+  "zoho.com": { host: "imap.zoho.com", port: 993 },
+  "icloud.com": { host: "imap.mail.me.com", port: 993 },
+};
+
 export function EmailForm({
   initial,
   webhook,
+  imapStatus,
 }: {
   initial: Common & { config: Record<string, string | number | boolean> };
   webhook: { inboundUrl: string; inboundSet: boolean; resendUrl: string; resendSet: boolean };
+  imapStatus?: { last_polled_at: string | null; last_error: string | null; processed_total: number } | null;
 }) {
   const router = useRouter();
   const c = initial.config;
@@ -382,6 +395,30 @@ export function EmailForm({
   const [smtpPassword, setSmtpPassword] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
   const [emPassword, setEmPassword] = useState("");
+  const [imapEnabled, setImapEnabled] = useState(Boolean(c.imapEnabled));
+  const [imapHost, setImapHost] = useState(String(c.imapHost ?? ""));
+  const [imapPort, setImapPort] = useState(String(c.imapPort ?? "993"));
+  const [imapUser, setImapUser] = useState(String(c.imapUser ?? ""));
+  const [imapPassword, setImapPassword] = useState("");
+  const [imapTesting, setImapTesting] = useState(false);
+
+  function suggestImap() {
+    const domain = (imapUser || smtpUser || fromEmail).split("@")[1]?.toLowerCase();
+    const p = domain ? IMAP_PRESETS[domain] : undefined;
+    if (p && !imapHost) {
+      setImapHost(p.host);
+      setImapPort(String(p.port));
+    }
+  }
+
+  async function testImap() {
+    setImapTesting(true);
+    const res = await fetch("/api/integrations/email/imap-test", { method: "POST" });
+    const json = await res.json().catch(() => ({}));
+    setImapTesting(false);
+    if (res.ok && json.ok) toast.success(`Connected to the mailbox (${json.messages} messages in the inbox)`);
+    else toast.error(json.error ?? "Could not connect to the mailbox");
+  }
   const [saving, setSaving] = useState(false);
 
   async function save(e: React.FormEvent) {
@@ -402,7 +439,13 @@ export function EmailForm({
         smtpUser,
         smtpPassword: smtpPassword || undefined,
         resendApiKey: resendApiKey || undefined,
-        currentPassword: smtpPassword || resendApiKey ? emPassword : undefined,
+        currentPassword: smtpPassword || resendApiKey || imapPassword ? emPassword : undefined,
+        imapEnabled,
+        imapHost,
+        imapPort: Number(imapPort) || 993,
+        imapSecure: Number(imapPort) !== 143,
+        imapUser,
+        imapPassword: imapPassword || undefined,
       }),
     });
     const json = await res.json().catch(() => ({}));
@@ -411,6 +454,7 @@ export function EmailForm({
     setSmtpPassword("");
     setResendApiKey("");
     setEmPassword("");
+    setImapPassword("");
     toast.success(mode === "live" ? "Email saved — now test the connection" : "Email set to mock mode");
     router.refresh();
   }
@@ -500,7 +544,55 @@ export function EmailForm({
             thread headers PingLoop sets, or by the sender&apos;s address. SMTP only confirms the server accepted the message; “delivered/opened” needs Resend events.
           </p>
         </div>
-        {(smtpPassword || resendApiKey) && <ConfirmPassword value={emPassword} onChange={setEmPassword} />}
+        {mode === "live" && (
+          <div className="space-y-3 rounded-xl bg-muted/40 p-3" data-testid="imap-section">
+            <label className="flex items-center justify-between gap-4">
+              <span>
+                <span className="block text-sm font-medium">Check replies in my mailbox (IMAP)</span>
+                <span className="block text-xs text-muted-foreground">
+                  PingLoop reads new mail every minute and records replies to your follow-ups. Other mail is ignored and never stored.
+                </span>
+              </span>
+              <Switch
+                checked={imapEnabled}
+                onCheckedChange={(v) => {
+                  setImapEnabled(v);
+                  if (v) suggestImap();
+                }}
+                aria-label="Check replies via IMAP"
+                data-testid="imap-enabled"
+              />
+            </label>
+            {imapEnabled && (
+              <>
+                <div className="grid gap-3 sm:grid-cols-[1fr_100px]">
+                  <Input value={imapHost} onChange={(e) => setImapHost(e.target.value)} placeholder="imap.gmail.com" aria-label="IMAP host" data-testid="imap-host" />
+                  <Input inputMode="numeric" value={imapPort} onChange={(e) => setImapPort(e.target.value)} aria-label="IMAP port" data-testid="imap-port" />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input value={imapUser} onChange={(e) => setImapUser(e.target.value)} placeholder={smtpUser || fromEmail || "Mailbox login"} aria-label="IMAP username" />
+                  <Input type="password" autoComplete="off" value={imapPassword} onChange={(e) => setImapPassword(e.target.value)} placeholder="Password (blank = same as SMTP)" aria-label="IMAP password" />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" className="h-8" onClick={testImap} disabled={imapTesting || !initial.config.imapEnabled}>
+                    {imapTesting && <Loader2 className="animate-spin" />} Test IMAP
+                  </Button>
+                  <span className="text-[11px] text-muted-foreground">
+                    {imapStatus?.last_error
+                      ? `Last check failed: ${imapStatus.last_error}`
+                      : imapStatus?.last_polled_at
+                        ? `Last checked ${relative(imapStatus.last_polled_at)} · ${imapStatus.processed_total} repl${imapStatus.processed_total === 1 ? "y" : "ies"} found`
+                        : initial.config.imapEnabled
+                          ? "Waiting for the first check…"
+                          : "Save to start checking"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">Gmail/Outlook: use an app password (2-step verification required).</p>
+              </>
+            )}
+          </div>
+        )}
+        {(smtpPassword || resendApiKey || imapPassword) && <ConfirmPassword value={emPassword} onChange={setEmPassword} />}
         <Button type="submit" disabled={saving} className="h-9" data-testid="save-email">
           {saving && <Loader2 className="animate-spin" />} Save
         </Button>

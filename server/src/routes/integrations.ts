@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { userId, rateKey } from "../app";
 import { audit } from "../audit";
+import { imapSettingsFor, verifyImap } from "../channels/imap";
 import { verifyPassword } from "../auth/password";
 
 /**
@@ -38,6 +39,11 @@ const typeParam = z.object({ type: z.enum(["whatsapp", "email"], "Unknown integr
 export default async function integrationRoutes(app: FastifyInstance) {
   app.get("/", async (req) => {
     const rows = await getIntegrations(userId(req));
+    const email = rows.find((r) => r.type === "email");
+    const [imap] = email
+      ? await sql<{ last_polled_at: Date | null; last_error: string | null; processed_total: number }[]>`
+          select last_polled_at, last_error, processed_total from imap_state where integration_id = ${email.id}`
+      : [];
     return {
       integrations: rows.map((r) => ({
         type: r.type,
@@ -59,7 +65,17 @@ export default async function integrationRoutes(app: FastifyInstance) {
         resendConfigured: !!env.resendWebhookSecret,
       },
       mockAllowed: env.allowMock,
+      imap: imap ?? null,
     };
+  });
+
+  /** Check that PingLoop can sign in to the mailbox it will read replies from. */
+  app.post("/email/imap-test", { config: { rateLimit: { max: 10, timeWindow: "1 minute", keyGenerator: rateKey } } }, async (req) => {
+    const integ = await getIntegration(userId(req), "email");
+    if (!integ) throw new HttpError(409, "Save your email settings first");
+    const s = await imapSettingsFor(integ.id, integ.config as Record<string, unknown>);
+    if (!s) throw new HttpError(409, "Turn on reply checking and enter the IMAP host first");
+    return verifyImap(s);
   });
 
   app.put("/:type", async (req) => {
@@ -93,15 +109,30 @@ export default async function integrationRoutes(app: FastifyInstance) {
     }
     const v = emailIntegrationSchema.parse(req.body);
     requireVerifiedForLive(req, v.mode);
-    await requirePasswordForSecrets(req, [v.smtpPassword, v.resendApiKey], v.currentPassword);
+    await requirePasswordForSecrets(req, [v.smtpPassword, v.resendApiKey, v.imapPassword], v.currentPassword);
+    if (v.imapEnabled && !v.imapHost) throw new HttpError(422, "IMAP host is required to check replies", { field: "imapHost" });
     if (v.mode === "live" && !v.fromEmail) throw new HttpError(422, "From address is required for live mode");
     if (v.mode === "live" && v.provider === "smtp" && !v.smtpHost) throw new HttpError(422, "SMTP host is required");
     const row = await saveIntegration(
       uid,
       "email",
       v.mode,
-      { provider: v.provider, fromName: v.fromName, fromEmail: v.fromEmail, replyTo: v.replyTo, smtpHost: v.smtpHost, smtpPort: v.smtpPort, smtpSecure: v.smtpSecure, smtpUser: v.smtpUser },
-      { smtpPassword: v.smtpPassword, resendApiKey: v.resendApiKey },
+      {
+        provider: v.provider,
+        fromName: v.fromName,
+        fromEmail: v.fromEmail,
+        replyTo: v.replyTo,
+        smtpHost: v.smtpHost,
+        smtpPort: v.smtpPort,
+        smtpSecure: v.smtpSecure,
+        smtpUser: v.smtpUser,
+        imapEnabled: v.imapEnabled,
+        imapHost: v.imapHost,
+        imapPort: v.imapPort,
+        imapSecure: v.imapSecure,
+        imapUser: v.imapUser,
+      },
+      { smtpPassword: v.smtpPassword, resendApiKey: v.resendApiKey, imapPassword: v.imapPassword },
     );
     await audit(uid, "integration_saved", req, { type, mode: v.mode, secretChanged: !!(v.smtpPassword || v.resendApiKey) });
     return { ok: true, hasSecret: row.has_secret };

@@ -11,3 +11,10 @@ Follow-up emails come from **your** domain and mail provider, so configure the d
 7. **Warm-up**: new domains should start with low volume. `DAILY_SEND_LIMIT_PER_USER` caps each account's daily sends (default 1000).
 8. **Gmail / Google Workspace SMTP**: use `smtp.gmail.com:587` with an **app password** (this needs 2-step verification). Google limits sending to roughly 500 messages a day on free accounts and 2,000 on Workspace.
 9. **Testing**: send to <https://www.mail-tester.com> and make sure SPF, DKIM and DMARC all pass.
+
+## Tracking replies without an inbound provider (IMAP)
+In **Settings → Channels → Email**, turn on **Check replies in my mailbox (IMAP)**:
+- Gmail: `imap.gmail.com:993` with an app password.
+- Outlook: `outlook.office365.com:993`.
+
+The worker reads new mail every `IMAP_POLL_SECONDS` (default 60). It records only messages that reply to a PingLoop thread (matched by Message-ID) or come from a known contact. On the first check it looks back 3 days, then tracks new mail by UID, so it never imports your whole mailbox.

@@ -21,6 +21,7 @@ import { closeSql, sql } from "./db";
 import { env } from "./env";
 import { purgeExpired } from "./auth/sessions";
 import { runRetention } from "./retention";
+import { pollAllMailboxes } from "./channels/imap";
 import { child } from "./logger";
 import { assertConfig } from "./config-check";
 import { VERSION } from "./version";
@@ -93,6 +94,17 @@ async function main() {
   tick();
   // Small jitter so several workers don't sweep in lockstep.
   const interval = setInterval(tick, env.sweepSeconds * 1000 + Math.floor(Math.random() * 500));
+  // IMAP reply polling (EM-04) for mailboxes that have it enabled.
+  const imapEvery = Math.max(15, Number(process.env.IMAP_POLL_SECONDS ?? 60)) * 1000;
+  let imapRunning = false;
+  const imapTimer = setInterval(() => {
+    if (imapRunning || stopping) return;
+    imapRunning = true;
+    pollAllMailboxes()
+      .catch((e) => log.error({ err: (e as Error).message }, "imap poll error"))
+      .finally(() => (imapRunning = false));
+  }, imapEvery);
+
   const housekeeping = setInterval(() => {
     purgeExpired().catch((e) => log.error({ err: e.message }, "purge error"));
     runRetention()
@@ -106,6 +118,7 @@ async function main() {
     log.info({ sig }, "shutting down: finishing in-flight work");
     clearInterval(interval);
     clearInterval(housekeeping);
+    clearInterval(imapTimer);
     const force = setTimeout(() => {
       log.error("shutdown timed out after 25s; exiting");
       process.exit(1);

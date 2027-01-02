@@ -16,6 +16,7 @@ interface IntegrationsResponse {
     resend: string;
     resendConfigured: boolean;
   };
+  imap: { last_polled_at: Date | null; last_error: string | null; processed_total: number } | null;
 }
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
 import { WhatsAppForm, EmailForm } from "./forms";
@@ -24,7 +25,7 @@ import { OutgoingWebhooks, type Endpoint } from "./webhooks";
 export const metadata: Metadata = { title: "Channels" };
 
 export default async function IntegrationsPage() {
-  const [{ integrations: rows, webhooks }, { items: endpoints }] = await Promise.all([
+  const [{ integrations: rows, webhooks, imap }, { items: endpoints }] = await Promise.all([
     api<IntegrationsResponse>("/api/integrations"),
     api<{ items: Endpoint[] }>("/api/webhook-endpoints"),
   ]);
@@ -61,6 +62,7 @@ export default async function IntegrationsPage() {
             resendUrl: webhooks.resend,
             resendSet: webhooks.resendConfigured,
           }}
+          imapStatus={imap ? { ...imap, last_polled_at: imap.last_polled_at ? new Date(imap.last_polled_at).toISOString() : null } : null}
         />
         <OutgoingWebhooks items={endpoints.map((e) => ({ ...e, last_delivery_at: e.last_delivery_at ? new Date(e.last_delivery_at).toISOString() : null }))} />
       </div>

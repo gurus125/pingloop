@@ -106,7 +106,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] EM-01 P0: One-click unsubscribe (RFC 8058 `List-Unsubscribe` + `List-Unsubscribe-Post`) plus a footer link.
 - [x] EM-02 P0: Hard bounce / complaint → suppress the address and fail the loop with a clear reason.
 - [x] EM-03 P1: Per-user email signature.
-- [ ] EM-04 P2: IMAP polling for replies (no inbound provider needed).
+- [x] EM-04 P2: IMAP polling for replies (no inbound provider needed).
 - [x] EM-05 P1: SPF/DKIM/DMARC deliverability guide.
 - [ ] EM-06 P2: Gmail / Outlook OAuth sending.
 - [x] EM-07 P1: Email preview in the composer.

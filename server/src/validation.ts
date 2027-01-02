@@ -121,6 +121,13 @@ export const emailIntegrationSchema = z.object({
   smtpPassword: z.string().max(1024).optional(),
   resendApiKey: z.string().trim().max(256).optional(),
   currentPassword: z.string().max(200).optional(),
+  // IMAP reply polling
+  imapEnabled: z.boolean().default(false),
+  imapHost: z.string().trim().max(255).optional().default(""),
+  imapPort: z.coerce.number().int().min(1).max(65535).optional().default(993),
+  imapSecure: z.boolean().default(true),
+  imapUser: z.string().trim().max(255).optional().default(""),
+  imapPassword: z.string().max(1024).optional(),
 });
 
 export function isValidTimeZone(tz: string): boolean {
