@@ -77,7 +77,21 @@ export function LoopActions({ followup: f }: Props) {
     const res = await fetch(`/api/followups/${f.id}`, { method: "DELETE" });
     setBusy(null);
     if (!res.ok) return toast.error("Could not delete");
-    toast.success("Loop deleted");
+    const id = f.id;
+    toast.success("Loop deleted", {
+      description: "It stopped sending. You can restore it for 30 days from Loops → Deleted.",
+      duration: 10_000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const r = await fetch(`/api/followups/${id}/restore`, { method: "POST" });
+          if (!r.ok) return toast.error("Could not restore");
+          toast.success("Loop restored");
+          router.push(`/loops/${id}`);
+          router.refresh();
+        },
+      },
+    });
     router.replace("/loops");
     router.refresh();
   }
@@ -138,7 +152,7 @@ export function LoopActions({ followup: f }: Props) {
             <AlertDialogDescription>
               {confirm === "cancel"
                 ? "No more messages will be sent. The history stays available."
-                : "This removes the loop and its message history permanently."}
+                : "It stops sending right away and moves to Deleted, where you can restore it for 30 days."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -110,6 +110,11 @@ export async function recordInbound(input: InboundInput): Promise<InboundResult>
   let userId = anchor?.user_id ?? null;
   let contactId = anchor?.contact_id ?? null;
   let followupId = anchor?.followup_id ?? null;
+  // A reply to a deleted loop is still recorded for the contact, just not attached to that loop.
+  if (followupId) {
+    const [live] = await sql`select 1 from followups where id = ${followupId} and deleted_at is null`;
+    if (!live) followupId = null;
+  }
   if (!userId) {
     if (!input.userIds.length) return { matched: false };
     const addrCond =
@@ -117,7 +122,7 @@ export async function recordInbound(input: InboundInput): Promise<InboundResult>
     // Prefer the contact with the most recently active loop.
     const [c] = await sql<{ id: string; user_id: string }[]>`
       select c.id, c.user_id from contacts c
-       left join followups f on f.contact_id = c.id
+       left join followups f on f.contact_id = c.id and f.deleted_at is null
        where ${addrCond} and c.user_id in ${sql(input.userIds)}
        order by (f.status in ('active','paused')) desc nulls last, f.last_attempt_at desc nulls last
        limit 1`;
@@ -127,7 +132,7 @@ export async function recordInbound(input: InboundInput): Promise<InboundResult>
   }
   if (!followupId && contactId) {
     const [f] = await sql<{ id: string }[]>`
-      select id from followups where contact_id = ${contactId} and user_id = ${userId}
+      select id from followups where contact_id = ${contactId} and user_id = ${userId} and deleted_at is null
        order by (status in ('active','paused')) desc, coalesce(last_attempt_at, created_at) desc limit 1`;
     followupId = f?.id ?? null;
   }

@@ -10,6 +10,7 @@ import {
   getFollowup,
   updateFollowup,
   deleteFollowup,
+  restoreFollowup,
   applyFollowupAction,
   HttpError,
   parseId,
@@ -19,7 +20,7 @@ import { getMessageEvents } from "../data/misc";
 import { resolveChannel } from "../channels/integrations";
 import { recordInbound } from "../engine/inbound";
 
-const FILTERS = ["active", "scheduled", "paused", "completed", "attention", "all"];
+const FILTERS = ["active", "scheduled", "paused", "completed", "attention", "all", "deleted"];
 
 export default async function followupRoutes(app: FastifyInstance) {
   app.get("/", async (req) => {
@@ -69,6 +70,10 @@ export default async function followupRoutes(app: FastifyInstance) {
     const id = parseId(req.params);
     await deleteFollowup(userId(req), id);
     return { ok: true };
+  });
+
+  app.post("/:id/restore", async (req) => {
+    return { followup: await restoreFollowup(userId(req), parseId(req.params)) };
   });
 
   app.post("/:id/actions", async (req) => {

@@ -5,12 +5,13 @@ import { CalendarDays, Plus, Repeat } from "lucide-react";
 import { api } from "@/lib/api";
 import type { FollowupWithContact } from "@shared/types";
 
-type FollowupListFilter = "active" | "scheduled" | "paused" | "completed" | "attention" | "all";
+type FollowupListFilter = "active" | "scheduled" | "paused" | "completed" | "attention" | "all" | "deleted";
 import { PageContainer, PageHeader } from "@/components/app/app-shell";
 import { FollowupRow, ListCard } from "@/components/app/followup-row";
 import { AutoRefresh } from "@/components/app/auto-refresh";
 import { SearchInput } from "@/components/app/search-input";
 import { cn } from "@/lib/utils";
+import { DeletedRow } from "./deleted-row";
 
 export const metadata: Metadata = { title: "Loops" };
 
@@ -21,6 +22,7 @@ const TABS: { key: FollowupListFilter; label: string; empty: string }[] = [
   { key: "completed", label: "Completed", empty: "Completed and cancelled loops will appear here." },
   { key: "attention", label: "Attention", empty: "Nothing needs attention — no overdue or failed loops." },
   { key: "all", label: "All", empty: "No loops yet." },
+  { key: "deleted", label: "Deleted", empty: "Nothing deleted in the last 30 days." },
 ];
 
 export default async function LoopsPage({ searchParams }: PageProps<"/loops">) {
@@ -70,9 +72,19 @@ export default async function LoopsPage({ searchParams }: PageProps<"/loops">) {
       </div>
       {items.length ? (
         <ListCard>
-          {items.map((f) => (
-            <FollowupRow key={f.id} f={f} />
-          ))}
+          {items.map((f) =>
+            tab.key === "deleted" ? (
+              <DeletedRow
+                key={f.id}
+                id={f.id}
+                name={f.contact_name}
+                message={f.initial_message}
+                deletedAt={(f.deleted_at ?? f.updated_at).toISOString()}
+              />
+            ) : (
+              <FollowupRow key={f.id} f={f} />
+            ),
+          )}
         </ListCard>
       ) : (
         <div className="flex flex-col items-center rounded-2xl border border-dashed px-6 py-14 text-center">

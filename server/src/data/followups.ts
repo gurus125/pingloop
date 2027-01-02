@@ -100,7 +100,7 @@ export async function applyFollowupAction(
   action: "pause" | "resume" | "cancel" | "complete" | "send_now",
 ): Promise<Followup> {
   const f = await sql.begin(async (tx) => {
-    const [cur] = await tx<Followup[]>`select * from followups where id = ${id} and user_id = ${userId} for update`;
+    const [cur] = await tx<Followup[]>`select * from followups where id = ${id} and user_id = ${userId} and deleted_at is null for update`;
     if (!cur) throw new HttpError(404, "Follow-up not found");
     const open = cur.status === "active" || cur.status === "paused";
     switch (action) {
@@ -163,7 +163,7 @@ export async function updateFollowup(
   },
 ): Promise<Followup> {
   const f = await sql.begin(async (tx) => {
-    const [cur] = await tx<Followup[]>`select * from followups where id = ${id} and user_id = ${userId} for update`;
+    const [cur] = await tx<Followup[]>`select * from followups where id = ${id} and user_id = ${userId} and deleted_at is null for update`;
     if (!cur) throw new HttpError(404, "Follow-up not found");
     if (!["active", "paused"].includes(cur.status)) throw new HttpError(409, `Cannot edit a ${cur.status} follow-up`);
     const interval = patch.intervalMinutes ?? cur.interval_minutes;
@@ -193,12 +193,44 @@ export async function updateFollowup(
   return f;
 }
 
+export const RESTORE_WINDOW_DAYS = 30;
+
+/**
+ * Soft delete (DB-06): stop sending at once, hide everywhere, keep 30 days for undo.
+ * The previous state is saved so a restore puts the loop back exactly as it was.
+ */
 export async function deleteFollowup(userId: string, id: string) {
-  const r = await sql`delete from followups where id = ${id} and user_id = ${userId} returning id`;
+  const r = await sql`
+    update followups set
+      pre_delete = jsonb_build_object('status', status, 'status_reason', status_reason, 'next_run_at', next_run_at, 'completed_at', completed_at),
+      deleted_at = now(),
+      status = case when status in ('active', 'paused') then 'cancelled' else status end,
+      status_reason = case when status in ('active', 'paused') then 'deleted' else status_reason end,
+      next_run_at = null, lease_until = null
+    where id = ${id} and user_id = ${userId} and deleted_at is null
+    returning id`;
   if (!r.length) throw new HttpError(404, "Follow-up not found");
 }
 
-export type FollowupListFilter = "active" | "scheduled" | "paused" | "completed" | "attention" | "all";
+/** Undo a delete within the restore window. An overdue active loop becomes due immediately. */
+export async function restoreFollowup(userId: string, id: string): Promise<Followup> {
+  const [f] = await sql<Followup[]>`
+    update followups set
+      status = coalesce(pre_delete ->> 'status', status),
+      status_reason = pre_delete ->> 'status_reason',
+      completed_at = (pre_delete ->> 'completed_at')::timestamptz,
+      next_run_at = case when (pre_delete ->> 'status') in ('active', 'paused')
+                         then greatest(coalesce((pre_delete ->> 'next_run_at')::timestamptz, now()), now()) end,
+      deleted_at = null, pre_delete = null, lease_until = null
+    where id = ${id} and user_id = ${userId} and deleted_at is not null
+      and deleted_at > now() - make_interval(days => ${RESTORE_WINDOW_DAYS})
+    returning *`;
+  if (!f) throw new HttpError(404, "Nothing to restore");
+  if (f.status === "active") await enqueueTick(f.id, f.attempts_made, f.next_run_at);
+  return f;
+}
+
+export type FollowupListFilter = "active" | "scheduled" | "paused" | "completed" | "attention" | "all" | "deleted";
 
 export async function listFollowups(
   userId: string,
@@ -212,17 +244,23 @@ export async function listFollowups(
     completed: sql`f.status in ('completed','cancelled')`,
     attention: sql`f.status in ('expired','failed')`,
     all: sql`true`,
+    deleted: sql`true`,
   }[filter];
+  const deletedCond =
+    filter === "deleted"
+      ? sql`f.deleted_at is not null and f.deleted_at > now() - make_interval(days => ${RESTORE_WINDOW_DAYS})`
+      : sql`f.deleted_at is null`;
   const q = opts.q?.trim();
   return sql<FollowupWithContact[]>`
     select f.*, c.name as contact_name, c.phone as contact_phone, c.email as contact_email
       from followups f join contacts c on c.id = f.contact_id
-     where f.user_id = ${userId} and ${where}
+     where f.user_id = ${userId} and ${where} and ${deletedCond}
        ${opts.contactId ? sql`and f.contact_id = ${opts.contactId}` : sql``}
        ${q ? sql`and (c.name ilike ${"%" + q + "%"} or f.initial_message ilike ${"%" + q + "%"} or c.phone ilike ${"%" + q + "%"} or c.email ilike ${"%" + q + "%"})` : sql``}
      order by
        case when f.status in ('active','paused') then 0 else 1 end,
        case f.priority when 'urgent' then 0 when 'high' then 1 when 'normal' then 2 else 3 end,
+       ${filter === "deleted" ? sql`f.deleted_at desc,` : sql``}
        coalesce(f.next_run_at, f.completed_at, f.updated_at) ${filter === "completed" || filter === "attention" ? sql`desc` : sql`asc`}
      limit ${opts.limit ?? 200}`;
 }
@@ -231,7 +269,7 @@ export async function getFollowup(userId: string, id: string) {
   const [f] = await sql<FollowupWithContact[]>`
     select f.*, c.name as contact_name, c.phone as contact_phone, c.email as contact_email
       from followups f join contacts c on c.id = f.contact_id
-     where f.id = ${id} and f.user_id = ${userId}`;
+     where f.id = ${id} and f.user_id = ${userId} and f.deleted_at is null`;
   if (!f) return null;
   const messages = await sql<Message[]>`
     select * from messages where followup_id = ${id} and user_id = ${userId} order by coalesce(sent_at, created_at), created_at`;
@@ -275,7 +313,7 @@ export async function getDashboardStats(userId: string, timezone = "UTC"): Promi
       (select count(*) from messages m where m.user_id = ${userId} and m.direction = 'outbound'
           and m.status in ('sent','delivered','read','simulated') and m.sent_at >= (select day_start from bounds))::int as "sentToday",
       (select count(*) from messages m where m.user_id = ${userId} and m.is_mock)::int as "simulatedCount"
-    from followups where user_id = ${userId}`;
+    from followups where user_id = ${userId} and deleted_at is null`;
   return r;
 }
 
@@ -283,7 +321,7 @@ export async function getUpcoming(userId: string, limit = 8) {
   return sql<FollowupWithContact[]>`
     select f.*, c.name as contact_name, c.phone as contact_phone, c.email as contact_email
       from followups f join contacts c on c.id = f.contact_id
-     where f.user_id = ${userId} and f.status = 'active' and f.next_run_at is not null
+     where f.user_id = ${userId} and f.status = 'active' and f.next_run_at is not null and f.deleted_at is null
      order by f.next_run_at asc limit ${limit}`;
 }
 

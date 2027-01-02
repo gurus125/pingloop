@@ -119,7 +119,7 @@ export default async function miscRoutes(app: FastifyInstance) {
       select m.id, m.followup_id, m.channel, m.body, m.is_mock, coalesce(m.sent_at, m.created_at) as at, c.name as contact_name
         from messages m left join contacts c on c.id = m.contact_id
        where m.user_id = ${uid} and m.direction = 'inbound' order by m.created_at desc limit 5`;
-    const [{ n: loopsEver }] = await sql<{ n: number }[]>`select count(*)::int as n from followups where user_id = ${uid}`;
+    const [{ n: loopsEver }] = await sql<{ n: number }[]>`select count(*)::int as n from followups where user_id = ${uid} and deleted_at is null`;
     return {
       profile,
       stats,

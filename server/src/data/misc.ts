@@ -15,7 +15,7 @@ export async function listContacts(userId: string, q?: string): Promise<ContactW
            count(f.id) filter (where f.status in ('active','paused'))::int as open_loops,
            count(f.id)::int as total_loops,
            max(coalesce(f.last_attempt_at, f.created_at)) as last_activity
-      from contacts c left join followups f on f.contact_id = c.id
+      from contacts c left join followups f on f.contact_id = c.id and f.deleted_at is null
      where c.user_id = ${userId}
        ${s ? sql`and (c.name ilike ${"%" + s + "%"} or c.phone ilike ${"%" + s + "%"} or c.email ilike ${"%" + s + "%"})` : sql``}
      group by c.id
@@ -77,6 +77,7 @@ export async function listMessages(
     select m.*, c.name as contact_name
       from messages m left join contacts c on c.id = m.contact_id
      where m.user_id = ${userId}
+       and (m.followup_id is null or exists (select 1 from followups f where f.id = m.followup_id and f.deleted_at is null))
        ${opts.channel ? sql`and m.channel = ${opts.channel}` : sql``}
        ${opts.status ? sql`and m.status = ${opts.status}` : sql``}
        ${opts.direction ? sql`and m.direction = ${opts.direction}` : sql``}

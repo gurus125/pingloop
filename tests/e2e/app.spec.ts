@@ -113,6 +113,28 @@ test.describe("follow-up loops", () => {
     await page.waitForURL(/\/loops$/);
   });
 
+  test("delete can be undone from the toast and restored from the Deleted tab", async ({ page }) => {
+    await signUp(page);
+    await createLoop(page, { name: "Undo Me", phone: "+91 90000 77777", channel: "whatsapp", message: "Please undo", everyMinutes: 600 });
+    const loopUrl = page.url();
+    await page.getByTestId("more-actions").click();
+    await page.getByTestId("delete").click();
+    await page.getByTestId("confirm").click();
+    await page.waitForURL(/\/loops$/);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.waitForURL(loopUrl);
+    await expect(page.getByTestId("thread")).toBeVisible();
+    // Delete again, then restore from the Deleted tab.
+    await page.getByTestId("more-actions").click();
+    await page.getByTestId("delete").click();
+    await page.getByTestId("confirm").click();
+    await page.waitForURL(/\/loops$/);
+    await page.goto("/loops?tab=deleted");
+    await expect(page.getByTestId("deleted-row")).toHaveCount(1);
+    await page.getByRole("button", { name: "Restore" }).click();
+    await page.waitForURL(loopUrl);
+  });
+
   test("validation: WhatsApp without a valid number is rejected", async ({ page }) => {
     await signUp(page);
     await page.goto("/new");

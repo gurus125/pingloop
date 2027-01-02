@@ -65,7 +65,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] DB-03 P1: Retention job: purge `webhook_events` older than 30 days and `message_events` older than 180 days (configurable).
 - [x] DB-04 P1: Backup and restore runbook + `pg_dump` script.
 - [x] DB-05 P0: Migration 002 for the new features (opt-outs, audit log, idempotency, heartbeat, quiet hours, templates).
-- [ ] DB-06 P2: Soft delete with undo for loops.
+- [x] DB-06 P2: Soft delete with undo for loops.
 - [x] DB-07 P1: Demo seed script.
 - [x] DB-08 P1: Cursor pagination for history and loop lists.
 
