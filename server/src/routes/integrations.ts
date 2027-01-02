@@ -69,6 +69,23 @@ export default async function integrationRoutes(app: FastifyInstance) {
     };
   });
 
+  /** Remove a Gmail/Outlook OAuth connection: back to mock mode, refresh token deleted. */
+  app.post("/email/oauth/disconnect", async (req) => {
+    const uid = userId(req);
+    const integ = await getIntegration(uid, "email");
+    const cfg = (integ?.config ?? {}) as Record<string, unknown>;
+    if (!integ || cfg.provider !== "oauth") throw new HttpError(409, "No Gmail or Outlook mailbox is connected");
+    await saveIntegration(
+      uid,
+      "email",
+      "mock",
+      { provider: "smtp", fromName: cfg.fromName ?? "", fromEmail: cfg.fromEmail ?? "", replyTo: cfg.replyTo ?? "", imapEnabled: false },
+      { refreshToken: "" },
+    );
+    await audit(uid, "email_oauth_disconnected", req, { provider: cfg.oauthProvider });
+    return { ok: true };
+  });
+
   /** Check that PingLoop can sign in to the mailbox it will read replies from. */
   app.post("/email/imap-test", { config: { rateLimit: { max: 10, timeWindow: "1 minute", keyGenerator: rateKey } } }, async (req) => {
     const integ = await getIntegration(userId(req), "email");
@@ -132,7 +149,8 @@ export default async function integrationRoutes(app: FastifyInstance) {
         imapSecure: v.imapSecure,
         imapUser: v.imapUser,
       },
-      { smtpPassword: v.smtpPassword, resendApiKey: v.resendApiKey, imapPassword: v.imapPassword },
+      // Saving a manual SMTP/Resend setup replaces a Gmail/Outlook OAuth connection.
+      { smtpPassword: v.smtpPassword, resendApiKey: v.resendApiKey, imapPassword: v.imapPassword, refreshToken: "" },
     );
     await audit(uid, "integration_saved", req, { type, mode: v.mode, secretChanged: !!(v.smtpPassword || v.resendApiKey) });
     return { ok: true, hasSecret: row.has_secret };

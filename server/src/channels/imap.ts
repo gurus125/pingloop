@@ -10,6 +10,7 @@ import { extractPingloopIds } from "./email";
 import { stripQuotedReply } from "./inbound-email";
 import { recordInbound } from "../engine/inbound";
 import { child } from "../logger";
+import { accessTokenFromRefresh } from "../auth/oauth";
 
 const log = child("imap");
 const MAX_SOURCE_BYTES = 512 * 1024; // enough for headers + the reply text
@@ -21,6 +22,8 @@ export interface ImapSettings {
   secure: boolean;
   user: string;
   pass: string;
+  /** XOAUTH2 (Gmail/Outlook connected via OAuth) instead of a password. */
+  accessToken?: string;
 }
 
 export async function imapClient(s: ImapSettings): Promise<ImapFlow> {
@@ -30,7 +33,7 @@ export async function imapClient(s: ImapSettings): Promise<ImapFlow> {
     port: s.port,
     secure: s.secure,
     servername: s.host,
-    auth: { user: s.user, pass: s.pass },
+    auth: s.accessToken ? { user: s.user, accessToken: s.accessToken } : { user: s.user, pass: s.pass },
     tls: vetted.pinned ? { servername: s.host } : undefined,
     logger: false,
     emitLogs: false,
@@ -56,11 +59,14 @@ export async function verifyImap(s: ImapSettings): Promise<{ ok: true; messages:
 /** Resolve IMAP settings from an email integration (password falls back to the SMTP one). */
 export async function imapSettingsFor(integrationId: string, cfg: EmailConfigPublic & Record<string, unknown>): Promise<ImapSettings | null> {
   if (!cfg.imapEnabled || !cfg.imapHost) return null;
-  const secrets = ((await getSecrets<EmailSecrets & { imapPassword?: string }>(integrationId)) ?? {}) as EmailSecrets & { imapPassword?: string };
+  const secrets = (await getSecrets<EmailSecrets>(integrationId)) ?? {};
   const user = String(cfg.imapUser || cfg.smtpUser || cfg.fromEmail || "");
-  const pass = secrets.imapPassword ?? secrets.smtpPassword ?? "";
   if (!user) return null;
-  return { host: String(cfg.imapHost), port: Number(cfg.imapPort ?? 993), secure: cfg.imapSecure !== false, user, pass };
+  const base = { host: String(cfg.imapHost), port: Number(cfg.imapPort ?? 993), secure: cfg.imapSecure !== false, user };
+  if (cfg.provider === "oauth" && cfg.oauthProvider && secrets.refreshToken) {
+    return { ...base, pass: "", accessToken: await accessTokenFromRefresh(cfg.oauthProvider, secrets.refreshToken) };
+  }
+  return { ...base, pass: secrets.imapPassword ?? secrets.smtpPassword ?? "" };
 }
 
 interface PollResult {

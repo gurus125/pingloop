@@ -85,7 +85,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] AUTH-01 P1: "Verify your email" banner with resend.
 - [x] AUTH-02 P1: Change email address with re-verification.
 - [x] AUTH-03 P1: Delete-account UI (password-confirmed).
-- [ ] AUTH-04 P2: Sign in with Google.
+- [x] AUTH-04 P2: Sign in with Google.
 - [x] AUTH-05 P1: Password strength meter on signup, reset and change.
 - [x] AUTH-06 P1: Security emails: password changed, new sign-in.
 - [x] AUTH-07 P1: Show password toggle on all password fields.
@@ -108,7 +108,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] EM-03 P1: Per-user email signature.
 - [x] EM-04 P2: IMAP polling for replies (no inbound provider needed).
 - [x] EM-05 P1: SPF/DKIM/DMARC deliverability guide.
-- [ ] EM-06 P2: Gmail / Outlook OAuth sending.
+- [x] EM-06 P2: Gmail / Outlook OAuth sending.
 - [x] EM-07 P1: Email preview in the composer.
 
 ## 8. Frontend and product (UI)

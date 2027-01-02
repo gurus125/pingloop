@@ -9,8 +9,19 @@ import { PasswordInput } from "@/components/auth/password-input";
 import { Label } from "@/components/ui/label";
 import { apiJson } from "@/lib/client-api";
 import { AuthCard, FormError } from "@/components/auth/auth-card";
+import { GoogleButton } from "@/components/auth/google-button";
 
-export function LoginForm({ next, initialError, initialChallenge = null }: { next: string | null; initialError: string | null; initialChallenge?: string | null }) {
+export function LoginForm({
+  next,
+  initialError,
+  initialChallenge = null,
+  google = false,
+}: {
+  next: string | null;
+  initialError: string | null;
+  initialChallenge?: string | null;
+  google?: boolean;
+}) {
   const router = useRouter();
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
   const [email, setEmail] = useState("");
@@ -147,6 +158,7 @@ export function LoginForm({ next, initialError, initialChallenge = null }: { nex
       }
     >
       <form onSubmit={onSubmit} className="space-y-4">
+        {google && <GoogleButton next={next} />}
         <div className="space-y-1.5">
           <Label htmlFor="email">Email</Label>
           <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />

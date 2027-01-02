@@ -20,7 +20,8 @@ export interface WhatsAppSecrets {
   appSecret?: string;
 }
 export interface EmailConfigPublic {
-  provider?: "smtp" | "resend";
+  provider?: "smtp" | "resend" | "oauth";
+  oauthProvider?: "google" | "microsoft";
   fromName?: string;
   fromEmail?: string;
   replyTo?: string;
@@ -32,6 +33,8 @@ export interface EmailConfigPublic {
 export interface EmailSecrets {
   smtpPassword?: string;
   resendApiKey?: string;
+  refreshToken?: string;
+  imapPassword?: string;
 }
 
 export interface IntegrationRow {
@@ -149,6 +152,7 @@ export async function resolveChannel(userId: string, type: Channel): Promise<Res
   const provider = cfg.provider ?? "smtp";
   if (provider === "resend" && !secrets.resendApiKey) return { mode: "unavailable", type, reason: "Resend API key is missing" };
   if (provider === "smtp" && !cfg.smtpHost) return { mode: "unavailable", type, reason: "SMTP host is missing" };
+  if (provider === "oauth" && !secrets.refreshToken) return { mode: "unavailable", type, reason: "Reconnect your mailbox: the Google/Microsoft connection is missing" };
   return {
     mode: "live",
     type: "email",
@@ -164,6 +168,8 @@ export async function resolveChannel(userId: string, type: Channel): Promise<Res
       smtpUser: cfg.smtpUser,
       smtpPassword: secrets.smtpPassword,
       resendApiKey: secrets.resendApiKey,
+      oauthProvider: cfg.oauthProvider,
+      refreshToken: secrets.refreshToken,
     },
   };
 }

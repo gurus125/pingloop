@@ -6,9 +6,13 @@ import { SendError, type SendResult } from "./types";
 import { hmacSha256Hex, safeEqual } from "../crypto";
 import { createHmac } from "node:crypto";
 import { vetOutboundHost, UnsafeHostError } from "../net-guard";
+import { accessTokenFromRefresh, type OAuthProvider } from "../auth/oauth";
 
 export interface EmailConfig {
-  provider: "smtp" | "resend";
+  provider: "smtp" | "resend" | "oauth";
+  /** provider = "oauth": Gmail / Outlook via SMTP XOAUTH2 with a refresh token. */
+  oauthProvider?: OAuthProvider;
+  refreshToken?: string;
   fromName?: string;
   fromEmail: string;
   replyTo?: string;
@@ -77,6 +81,26 @@ async function smtpTransport(cfg: EmailConfig) {
   const port = cfg.smtpPort ?? 587;
   // SSRF guard: refuse private/internal targets in production and pin the vetted IP.
   const vetted = await vetOutboundHost(cfg.smtpHost ?? "", port);
+  if (cfg.provider === "oauth") {
+    // Short-lived access token from the stored refresh token; not cached with the transport.
+    if (!cfg.oauthProvider || !cfg.refreshToken) throw new SendError("Reconnect your mailbox: the OAuth connection is missing", false, "config");
+    let accessToken: string;
+    try {
+      accessToken = await accessTokenFromRefresh(cfg.oauthProvider, cfg.refreshToken);
+    } catch (e) {
+      throw new SendError((e as Error).message, false, "oauth");
+    }
+    return nodemailer.createTransport({
+      host: vetted.address,
+      ...(vetted.pinned ? { tls: { servername: cfg.smtpHost } } : {}),
+      port,
+      secure: cfg.smtpSecure ?? port === 465,
+      auth: { type: "OAuth2", user: cfg.smtpUser || cfg.fromEmail, accessToken },
+      connectionTimeout: 15_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
+    });
+  }
   const key = `${cfg.smtpHost}:${vetted.address}:${port}:${cfg.smtpUser}:${cfg.smtpSecure}`;
   let t = transports.get(key);
   if (!t) {

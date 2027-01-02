@@ -372,14 +372,66 @@ const IMAP_PRESETS: Record<string, { host: string; port: number }> = {
   "icloud.com": { host: "imap.mail.me.com", port: 993 },
 };
 
+type ImapStatus = { last_polled_at: string | null; last_error: string | null; processed_total: number } | null;
+
+function imapLine(s: ImapStatus | undefined, enabled: boolean) {
+  if (s?.last_error) return `Last check failed: ${s.last_error}`;
+  if (s?.last_polled_at) return `Last checked ${relative(s.last_polled_at)} · ${s.processed_total} repl${s.processed_total === 1 ? "y" : "ies"} found`;
+  return enabled ? "Waiting for the first check…" : "Save to start checking";
+}
+
+/** Gmail / Outlook connected with OAuth: no passwords, replies read over IMAP automatically. */
+function ConnectedMailbox({ initial, imapStatus }: { initial: Common & { config: Record<string, string | number | boolean> }; imapStatus?: ImapStatus }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const c = initial.config;
+  const name = c.oauthProvider === "microsoft" ? "Outlook" : "Gmail";
+  async function disconnect() {
+    if (!confirm(`Disconnect ${name}? Email goes back to mock mode until you connect a mailbox again.`)) return;
+    setBusy(true);
+    const res = await fetch("/api/integrations/email/oauth/disconnect", { method: "POST" });
+    setBusy(false);
+    if (!res.ok) return toast.error("Could not disconnect");
+    toast.success(`${name} disconnected`);
+    router.refresh();
+  }
+  return (
+    <div className="rounded-2xl border bg-card" data-testid="email-card">
+      <div className="flex items-center gap-3 border-b p-4">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-info/12">
+          <Mail className="size-5 text-info" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">Email</h2>
+          <p className="truncate text-xs text-muted-foreground" data-testid="oauth-connected">
+            Connected to {name} as {String(c.fromEmail)}
+          </p>
+        </div>
+        <Button type="button" variant="outline" className="h-9" onClick={disconnect} disabled={busy}>
+          {busy && <Loader2 className="animate-spin" />} Disconnect
+        </Button>
+      </div>
+      <div className="space-y-4 p-4">
+        <StatusLine c={initial} />
+        <p className="text-xs text-muted-foreground">
+          Follow-ups are sent from your own {name} account and replies are picked up from your inbox. {imapLine(imapStatus, true)}.
+        </p>
+        <TestBox type="email" />
+      </div>
+    </div>
+  );
+}
+
 export function EmailForm({
   initial,
   webhook,
   imapStatus,
+  oauthMail = { google: false, microsoft: false },
 }: {
   initial: Common & { config: Record<string, string | number | boolean> };
   webhook: { inboundUrl: string; inboundSet: boolean; resendUrl: string; resendSet: boolean };
-  imapStatus?: { last_polled_at: string | null; last_error: string | null; processed_total: number } | null;
+  imapStatus?: ImapStatus;
+  oauthMail?: { google: boolean; microsoft: boolean };
 }) {
   const router = useRouter();
   const c = initial.config;
@@ -459,6 +511,8 @@ export function EmailForm({
     router.refresh();
   }
 
+  if (c.provider === "oauth") return <ConnectedMailbox initial={initial} imapStatus={imapStatus} />;
+
   return (
     <form onSubmit={save} className="rounded-2xl border bg-card" data-testid="email-card">
       <div className="flex items-center gap-3 border-b p-4">
@@ -475,6 +529,24 @@ export function EmailForm({
         <StatusLine c={{ ...initial, mode }} />
         {mode === "live" && (
           <>
+            {(oauthMail.google || oauthMail.microsoft) && (
+              <div className="space-y-2 rounded-xl bg-muted/40 p-3">
+                <p className="text-sm font-medium">Send from your own mailbox in one tap</p>
+                <div className="flex flex-wrap gap-2">
+                  {oauthMail.google && (
+                    <Button asChild variant="outline" className="h-9">
+                      <a href="/api/oauth/google/start?purpose=email" data-testid="connect-gmail">Connect Gmail</a>
+                    </Button>
+                  )}
+                  {oauthMail.microsoft && (
+                    <Button asChild variant="outline" className="h-9">
+                      <a href="/api/oauth/microsoft/start?purpose=email" data-testid="connect-outlook">Connect Outlook</a>
+                    </Button>
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground">No app password needed, and replies are tracked automatically. Or enter SMTP details below.</p>
+              </div>
+            )}
             <div className="inline-flex rounded-xl border bg-muted/50 p-0.5">
               {(["smtp", "resend"] as const).map((p) => (
                 <button
@@ -577,15 +649,7 @@ export function EmailForm({
                   <Button type="button" variant="outline" className="h-8" onClick={testImap} disabled={imapTesting || !initial.config.imapEnabled}>
                     {imapTesting && <Loader2 className="animate-spin" />} Test IMAP
                   </Button>
-                  <span className="text-[11px] text-muted-foreground">
-                    {imapStatus?.last_error
-                      ? `Last check failed: ${imapStatus.last_error}`
-                      : imapStatus?.last_polled_at
-                        ? `Last checked ${relative(imapStatus.last_polled_at)} · ${imapStatus.processed_total} repl${imapStatus.processed_total === 1 ? "y" : "ies"} found`
-                        : initial.config.imapEnabled
-                          ? "Waiting for the first check…"
-                          : "Save to start checking"}
-                  </span>
+                  <span className="text-[11px] text-muted-foreground">{imapLine(imapStatus, Boolean(initial.config.imapEnabled))}</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground">Gmail/Outlook: use an app password (2-step verification required).</p>
               </>

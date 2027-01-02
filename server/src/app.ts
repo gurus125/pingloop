@@ -20,6 +20,7 @@ import cronRoutes from "./routes/cron";
 import publicRoutes from "./routes/public";
 import suppressionRoutes from "./routes/suppressions";
 import webhookEndpointRoutes from "./routes/webhook-endpoints";
+import oauthRoutes from "./routes/oauth";
 import { registerMetrics } from "./metrics";
 import { alertError } from "./alerts";
 import { openApiDocument } from "./openapi";
@@ -201,6 +202,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(webhookRoutes, { prefix: "/api/webhooks" });
   await app.register(cronRoutes, { prefix: "/api/cron" });
   await app.register(publicRoutes, { prefix: "/api" });
+  await app.register(oauthRoutes, { prefix: "/api/oauth" });
   await app.register(async (protectedApp) => {
     protectedApp.addHook("preHandler", authenticate);
     await protectedApp.register(followupRoutes, { prefix: "/api/followups" });
