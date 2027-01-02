@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+android
+dist
+mobile-shell
+test-results
+playwright-report
+.env*
+!.env.example

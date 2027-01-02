@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pingloop
+          POSTGRES_PASSWORD: pingloop
+          POSTGRES_DB: pingloop
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pingloop" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+      mailpit:
+        image: axllent/mailpit:latest
+        ports: ["1025:1025", "8025:8025"]
+      greenmail:
+        image: greenmail/standalone:2.1.3
+        env:
+          GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled"
+        ports: ["3143:3143", "3025:3025"]
+    env:
+      APP_URL: http://localhost:3000
+      BACKEND_URL: http://127.0.0.1:4000
+      API_PORT: "4000"
+      DATABASE_URL: postgresql://pingloop:pingloop@127.0.0.1:5432/pingloop
+      REDIS_URL: redis://127.0.0.1:6379
+      SCHEDULER_SWEEP_SECONDS: "3"
+      CRON_SECRET: ci-cron-secret-0123456789abcdef
+      ENCRYPTION_KEY: QYnUXrtXhJDiB1+lYd8/2IUGRPzAMWT/zl+QmczRDOU=
+      SMTP_URL: smtp://127.0.0.1:1025
+      MAIL_FROM: PingLoop CI <ci@pingloop.test>
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ci-verify-token-0123456789
+      WHATSAPP_APP_SECRET: ci-app-secret
+      EMAIL_INBOUND_SECRET: ci-inbound-secret-0123456789
+      ALLOW_MOCK_MODE: "true"
+      AUTH_RATE_LIMIT_PER_MIN: "200"
+      MAILPIT_URL: http://127.0.0.1:8025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck (web + server)
+        run: npm run typecheck
+      - name: Lint
+        run: npx eslint src server tests
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Migrate
+        run: npm run db:migrate
+      - name: Unit + integration tests (with coverage thresholds)
+        run: npx vitest run --coverage
+      - name: Build web (production)
+        run: npm run build
+      - name: Start production stack
+        run: |
+          NODE_ENV=production COOKIE_SECURE=false ALLOW_PRIVATE_HOSTS=true nohup npm run start:api > api.log 2>&1 &
+          NODE_ENV=production ALLOW_PRIVATE_HOSTS=true nohup npm run worker > worker.log 2>&1 &
+          nohup npm start > web.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://localhost:3000/api/readyz && break; sleep 2; done
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npx playwright test --trace off
+      - name: Logs on failure
+        if: failure()
+        run: tail -n 200 api.log worker.log web.log || true
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build --target api -t pingloop-api:ci .
+      - name: Build web image
+        run: docker build --target web --build-arg BACKEND_URL=http://api:4000 -t pingloop-web:ci .

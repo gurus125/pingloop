@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>PingLoop — offline</title>
+    <style>
+      :root{color-scheme:light dark}
+      body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center;font-family:system-ui,-apple-system,Roboto,sans-serif;background:#fbfdfc;color:#17201e}
+      @media (prefers-color-scheme:dark){body{background:#0f1617;color:#eef3f1}p{color:#9fb0ab}}
+      .mark{width:64px;height:64px;border-radius:18px;background:#1a9d72;display:flex;align-items:center;justify-content:center}
+      h1{font-size:20px;margin:6px 0 0}
+      p{margin:0;max-width:300px;color:#5b6b66;font-size:15px;line-height:1.5}
+      button{margin-top:10px;height:48px;padding:0 24px;border:0;border-radius:14px;background:#1a9d72;color:#fff;font-size:15px;font-weight:600}
+    </style>
+  </head>
+  <body>
+    <div class="mark">
+      <svg width="36" height="36" viewBox="0 0 32 32"><path d="M6.5 22.5a9.5 9.5 0 1 1 4.7 2.8L5 27l1.5-4.5Z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10.6 15.4l3.2 3.2 6.2-6.8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <h1>You're offline</h1>
+    <p>PingLoop can't reach the server. Your follow-ups keep running in the cloud — reconnect to see them.</p>
+    <button onclick="location.reload()">Try again</button>
+  </body>
+</html>
