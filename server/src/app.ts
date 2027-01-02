@@ -21,6 +21,7 @@ import publicRoutes from "./routes/public";
 import suppressionRoutes from "./routes/suppressions";
 import webhookEndpointRoutes from "./routes/webhook-endpoints";
 import oauthRoutes from "./routes/oauth";
+import attachmentRoutes from "./routes/attachments";
 import { registerMetrics } from "./metrics";
 import { alertError } from "./alerts";
 import { openApiDocument } from "./openapi";
@@ -211,6 +212,11 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(suppressionRoutes, { prefix: "/api/suppressions" });
     await protectedApp.register(webhookEndpointRoutes, { prefix: "/api/webhook-endpoints" });
     await protectedApp.register(miscRoutes, { prefix: "/api" });
+  });
+  // Uploads authenticate in onRequest, before a (up to 5 MB) body is read.
+  await app.register(async (uploadApp) => {
+    uploadApp.addHook("onRequest", authenticate);
+    await uploadApp.register(attachmentRoutes, { prefix: "/api/attachments" });
   });
   // Public health checks (outside the protected scope).
   const { healthHandler, livenessHandler, readinessHandler } = await import("./routes/misc");

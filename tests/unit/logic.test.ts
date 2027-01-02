@@ -1,9 +1,10 @@
+import { sniffMime, safeFilename } from "@server/data/attachments";
 import { describe, it, expect } from "vitest";
 import { decideTick, nextRunAfterAttempt, projectSchedule, bodyForAttempt, retryDelayMs, humanInterval } from "@shared/schedule";
 import { normalizePhone } from "@server/phone";
 import { normalizeInboundEmail, stripQuotedReply, parseAddress } from "@server/channels/inbound-email";
 import { extractPingloopIds, verifySvixSignature } from "@server/channels/email";
-import { buildWhatsAppPayload, parseWhatsAppWebhook, verifyMetaSignature } from "@server/channels/whatsapp";
+import { buildWhatsAppPayload, parseWhatsAppWebhook, verifyMetaSignature, planWhatsAppMedia } from "@server/channels/whatsapp";
 import { createFollowupSchema } from "@server/validation";
 import { defaultSubject } from "@server/engine/core";
 import { createHmac } from "node:crypto";
@@ -75,6 +76,24 @@ describe("validation", () => {
     expect(createFollowupSchema.safeParse({ ...ok, deadline: new Date(Date.now() - 60_000).toISOString() }).success).toBe(false));
 });
 
+describe("attachments", () => {
+  it("identifies files by their bytes, not their name", () => {
+    expect(sniffMime(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]))).toBe("image/jpeg");
+    expect(sniffMime(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBe("image/png");
+    expect(sniffMime(Buffer.from("%PDF-1.7\n"))).toBe("application/pdf");
+    expect(sniffMime(Buffer.from("<html><script>alert(1)</script>"))).toBeNull();
+    expect(sniffMime(Buffer.from("GIF89a"))).toBeNull();
+  });
+  it("cleans file names and fixes the extension", () => {
+    expect(safeFilename("../../etc/passwd", "application/pdf")).toBe("passwd.pdf");
+    expect(safeFilename("C:\\Users\\me\\Invoice March.PDF", "application/pdf")).toBe("Invoice March.pdf");
+    expect(safeFilename("evil.html", "image/png")).toBe("evil.png");
+    expect(safeFilename('quo"te<>.jpg', "image/jpeg")).toBe("quote.jpg");
+    expect(safeFilename("", "image/jpeg")).toBe("image.jpg");
+    expect(safeFilename(undefined, "application/pdf")).toBe("document.pdf");
+  });
+});
+
 describe("WhatsApp helpers", () => {
   it("builds a text payload without '+'", () => {
     expect(buildWhatsAppPayload({ phoneNumberId: "1", accessToken: "t" }, { to: "+919876543210", body: "hi" })).toMatchObject({ to: "919876543210", type: "text", text: { body: "hi" } });
@@ -83,8 +102,33 @@ describe("WhatsApp helpers", () => {
     const p = buildWhatsAppPayload(
       { phoneNumberId: "1", accessToken: "t", useTemplate: true, templateName: "fu", templateLanguage: "en", templateParams: "name_message" },
       { to: "+919876543210", body: "Invoice due", contactFirstName: "Asha" },
-    ) as { template: { components: Array<{ parameters: Array<{ text: string }> }> } };
+    ) as unknown as { template: { components: Array<{ parameters: Array<{ text: string }> }> } };
     expect(p.template.components[0].parameters.map((x) => x.text)).toEqual(["Asha", "Invoice due"]);
+  });
+  it("builds media payloads: caption inside the window, media-header template outside it", () => {
+    const creds = { phoneNumberId: "1", accessToken: "t", templateName: "fu", templateLanguage: "en", mediaTemplateDocument: "fu_doc" };
+    const doc = { kind: "document" as const, id: "m1", filename: "quote.pdf" };
+    expect(buildWhatsAppPayload(creds, { to: "+919876543210", body: "Your quote", media: doc })).toMatchObject({
+      type: "document",
+      document: { id: "m1", filename: "quote.pdf", caption: "Your quote" },
+    });
+    expect(buildWhatsAppPayload(creds, { to: "+919876543210", body: "Photo", media: { kind: "image", id: "m2", filename: "a.jpg" } })).toMatchObject({
+      type: "image",
+      image: { id: "m2", caption: "Photo" },
+    });
+    const t = buildWhatsAppPayload(creds, { to: "+919876543210", body: "Your quote", media: doc, forceTemplate: true }) as unknown as {
+      template: { name: string; components: Array<{ type: string; parameters: Array<Record<string, unknown>> }> };
+    };
+    expect(t.template.name).toBe("fu_doc");
+    expect(t.template.components[0]).toEqual({ type: "header", parameters: [{ type: "document", document: { id: "m1", filename: "quote.pdf" } }] });
+    expect(t.template.components[1]).toMatchObject({ type: "body", parameters: [{ type: "text", text: "Your quote" }] });
+  });
+  it("plans WhatsApp media honestly", () => {
+    const creds = { phoneNumberId: "1", accessToken: "t", templateName: "fu", mediaTemplateImage: "fu_img" };
+    expect(planWhatsAppMedia(creds, { template: false, kind: "document", bodyLength: 20 })).toEqual({ send: true });
+    expect(planWhatsAppMedia(creds, { template: true, kind: "image", bodyLength: 20 })).toEqual({ send: true });
+    expect(planWhatsAppMedia(creds, { template: true, kind: "document", bodyLength: 20 })).toMatchObject({ send: false, reason: expect.stringMatching(/24-hour/) });
+    expect(planWhatsAppMedia(creds, { template: false, kind: "image", bodyLength: 1025 })).toMatchObject({ send: false, reason: expect.stringMatching(/1024/) });
   });
   it("verifies X-Hub-Signature-256", () => {
     const body = '{"a":1}';
@@ -98,7 +142,27 @@ describe("WhatsApp helpers", () => {
       object: "whatsapp_business_account",
       entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: "9" }, messages: [{ from: "1555", id: "w1", timestamp: "1", type: "image" }] } }] }],
     });
-    expect(r.messages[0]).toMatchObject({ from: "+1555", text: "[image message]", phoneNumberId: "9" });
+    expect(r.messages[0]).toMatchObject({ from: "+1555", text: "[Photo]", phoneNumberId: "9" });
+    const withCaption = parseWhatsAppWebhook({
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          changes: [
+            {
+              field: "messages",
+              value: {
+                metadata: { phone_number_id: "9" },
+                messages: [
+                  { from: "1555", id: "w2", timestamp: "1", type: "document", document: { filename: "signed.pdf", caption: "Here you go" } },
+                  { from: "1555", id: "w3", timestamp: "1", type: "location" },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(withCaption.messages.map((m) => m.text)).toEqual(["[Document: signed.pdf] Here you go", "[location message]"]);
   });
 });
 

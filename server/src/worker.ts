@@ -108,7 +108,7 @@ async function main() {
   const housekeeping = setInterval(() => {
     purgeExpired().catch((e) => log.error({ err: e.message }, "purge error"));
     runRetention()
-      .then((r) => (r.webhookEvents || r.messageEvents || r.idempotencyKeys || r.deletedLoops ? log.info(r, "retention") : undefined))
+      .then((r) => (r.webhookEvents || r.messageEvents || r.idempotencyKeys || r.deletedLoops || r.orphanAttachments ? log.info(r, "retention") : undefined))
       .catch((e) => log.error({ err: e.message }, "retention error"));
   }, 3600_000);
 

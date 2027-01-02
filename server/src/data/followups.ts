@@ -1,4 +1,5 @@
 import { sql } from "../db";
+import { getAttachmentMeta } from "./attachments";
 import type { CreateFollowupInput } from "../validation";
 import type { Followup, FollowupWithContact, Contact, Message } from "../../../shared/types";
 import { enqueueTick } from "../engine/queue";
@@ -79,13 +80,19 @@ export async function createFollowup(userId: string, input: CreateFollowupInput)
        limit 1`;
     if (dup) throw new HttpError(409, "An identical follow-up was just created for this contact.", { followupId: dup.id });
 
+    if (input.attachmentId) {
+      const [att] = await tx`select 1 from attachments where id = ${input.attachmentId} and user_id = ${userId}`;
+      if (!att) throw new HttpError(422, "The attachment couldn't be found. Attach the file again.", { field: "attachment" });
+    }
+
     const [f] = await tx<Followup[]>`
       insert into followups (user_id, contact_id, channels, subject, initial_message, followup_message,
                              interval_minutes, deadline, priority, max_attempts, stop_on_reply, status,
-                             start_at, next_run_at, escalate_after)
+                             start_at, next_run_at, escalate_after, attachment_id)
       values (${userId}, ${contact.id}, ${input.channels}, ${input.subject || null}, ${input.initialMessage},
               ${input.followupMessage || null}, ${input.intervalMinutes}, ${input.deadline ?? null}, ${input.priority},
-              ${input.maxAttempts}, ${input.stopOnReply}, 'active', ${startAt}, ${startAt}, ${input.channels.length > 1 ? (input.escalateAfter ?? null) : null})
+              ${input.maxAttempts}, ${input.stopOnReply}, 'active', ${startAt}, ${startAt}, ${input.channels.length > 1 ? (input.escalateAfter ?? null) : null},
+              ${input.attachmentId ?? null})
       returning *`;
     return f;
   });
@@ -273,7 +280,9 @@ export async function getFollowup(userId: string, id: string) {
   if (!f) return null;
   const messages = await sql<Message[]>`
     select * from messages where followup_id = ${id} and user_id = ${userId} order by coalesce(sent_at, created_at), created_at`;
-  return { followup: f, messages };
+  const ids = [...new Set([f.attachment_id, ...messages.map((m) => m.attachment_id)].filter((x): x is string => !!x))];
+  const attachments = await getAttachmentMeta(userId, ids);
+  return { followup: f, messages, attachments };
 }
 
 export interface DashboardStats {

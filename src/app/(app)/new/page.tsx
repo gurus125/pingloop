@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { api, requireUser } from "@/lib/api";
-import type { ContactWithStats, IntegrationView, FollowupWithContact } from "@shared/types";
+import type { ContactWithStats, IntegrationView, FollowupWithContact, AttachmentMeta } from "@shared/types";
 import { Composer } from "./composer";
 
 export const metadata: Metadata = { title: "New follow-up" };
@@ -13,7 +13,7 @@ export default async function NewPage({ searchParams }: PageProps<"/new">) {
     api<{ items: ContactWithStats[] }>("/api/contacts"),
     api<{ integrations: IntegrationView[] }>("/api/integrations"),
     api<{ items: { id: string; name: string; body: string }[] }>("/api/templates"),
-    from ? api<{ followup: FollowupWithContact } | null>(`/api/followups/${from}`, { allow404: true }) : Promise.resolve(null),
+    from ? api<{ followup: FollowupWithContact; attachments: AttachmentMeta[] } | null>(`/api/followups/${from}`, { allow404: true }) : Promise.resolve(null),
   ]);
   const f = source?.followup;
   const mock = {
@@ -39,6 +39,8 @@ export default async function NewPage({ searchParams }: PageProps<"/new">) {
               maxAttempts: f.max_attempts,
               priority: f.priority,
               stopOnReply: f.stop_on_reply,
+              // "Follow up again" reuses the same file (no re-upload needed).
+              attachment: source?.attachments.find((a) => a.id === f.attachment_id) ?? null,
             }
           : undefined
       }

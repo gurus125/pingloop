@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AttachmentPicker } from "@/components/app/attachment-picker";
+import type { AttachmentMeta } from "@shared/types";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -90,6 +92,7 @@ interface Prefill {
   maxAttempts: number;
   priority: Priority;
   stopOnReply: boolean;
+  attachment?: AttachmentMeta | null;
 }
 
 export function Composer({
@@ -146,6 +149,7 @@ export function Composer({
   const [priority, setPriority] = useState<Priority>(prefill?.priority ?? "normal");
   const [maxAttempts, setMaxAttempts] = useState(prefill?.maxAttempts ?? 4);
   const [stopOnReply, setStopOnReply] = useState(prefill?.stopOnReply ?? true);
+  const [attachment, setAttachment] = useState<AttachmentMeta | null>(prefill?.attachment ?? null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const [savedTemplates, setSavedTemplates] = useState(templates);
   const [submitted, setSubmitted] = useState(false);
@@ -250,6 +254,7 @@ export function Composer({
           maxAttempts,
           stopOnReply,
           escalateAfter: channels.length === 2 && escalate ? Math.min(escalateFrom - 1, maxAttempts - 1) : null,
+          attachmentId: attachment?.id ?? null,
         }),
       });
       const json = await res.json();
@@ -522,6 +527,10 @@ export function Composer({
                   <Switch checked={sameFollowup} onCheckedChange={setSameFollowup} aria-label="Reuse first message for follow-ups" />
                   Reuse first message for follow-ups
                 </label>
+                <AttachmentPicker value={attachment} onChange={setAttachment} whatsapp={channels.includes("whatsapp")} />
+                {attachment && channels.includes("whatsapp") && message.length > 1024 && (
+                  <p className="text-right text-xs text-destructive">With an attachment, WhatsApp messages can be up to 1,024 characters.</p>
+                )}
               </div>
               {errors.initialMessage && <p className="text-sm text-destructive">{errors.initialMessage}</p>}
               {channels.includes("email") && message.trim() && (

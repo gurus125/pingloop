@@ -214,6 +214,8 @@ export function WhatsAppForm({
   const [templateLanguage, setTemplateLanguage] = useState(String(c.templateLanguage ?? "en"));
   const [templateHasBodyParam, setTemplateHasBodyParam] = useState(c.templateHasBodyParam !== false);
   const [templateParams, setTemplateParams] = useState<"message" | "name_message">((c.templateParams as "message" | "name_message") ?? "message");
+  const [mediaTemplateImage, setMediaTemplateImage] = useState(String(c.mediaTemplateImage ?? ""));
+  const [mediaTemplateDocument, setMediaTemplateDocument] = useState(String(c.mediaTemplateDocument ?? ""));
   const [saving, setSaving] = useState(false);
 
   async function save(e: React.FormEvent) {
@@ -235,6 +237,8 @@ export function WhatsAppForm({
         templateLanguage,
         templateHasBodyParam,
         templateParams,
+        mediaTemplateImage,
+        mediaTemplateDocument,
       }),
     });
     const json = await res.json().catch(() => ({}));
@@ -331,6 +335,16 @@ export function WhatsAppForm({
                   <option value="name_message">{"{{1}}"} = contact first name, {"{{2}}"} = your message</option>
                 </select>
               )}
+              <div className="space-y-2 border-t pt-3">
+                <p className="text-xs text-muted-foreground">
+                  Optional: templates with an <strong>Image</strong> or <strong>Document</strong> header let attachments reach contacts outside the 24-hour window.
+                  They use the same language and variables as above.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Input value={mediaTemplateImage} onChange={(e) => setMediaTemplateImage(e.target.value)} placeholder="Image-header template name" aria-label="Image-header template name" data-testid="wa-media-template-image" />
+                  <Input value={mediaTemplateDocument} onChange={(e) => setMediaTemplateDocument(e.target.value)} placeholder="Document-header template name" aria-label="Document-header template name" data-testid="wa-media-template-document" />
+                </div>
+              </div>
               <label className="flex items-center justify-between gap-4 border-t pt-3">
                 <span className="text-xs text-muted-foreground">Always send as template (even inside the 24-hour window)</span>
                 <Switch checked={useTemplate} onCheckedChange={setUseTemplate} aria-label="Always send as template" />

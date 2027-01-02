@@ -153,6 +153,7 @@ export default async function miscRoutes(app: FastifyInstance) {
       integrations: await sql`select type, mode, config, status, created_at, updated_at from integrations where user_id = ${uid}`, // secrets excluded
       suppressions: await sql`select channel, address, reason, created_at from suppressions where user_id = ${uid}`,
       templates: await sql`select name, body, created_at from message_templates where user_id = ${uid}`,
+      attachments: await sql`select id, filename, mime_type, size_bytes, created_at from attachments where user_id = ${uid} order by created_at`, // file bytes: download each from /api/attachments/:id
       securityLog: await sql`select event, ip, user_agent, created_at from audit_log where user_id = ${uid} order by id desc limit 500`,
     };
     return reply

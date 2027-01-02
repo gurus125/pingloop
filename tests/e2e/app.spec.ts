@@ -113,6 +113,25 @@ test.describe("follow-up loops", () => {
     await page.waitForURL(/\/loops$/);
   });
 
+  test("attach a PDF in the composer; it's sent with the first message and downloadable from the thread", async ({ page }) => {
+    await signUp(page);
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+    await createLoop(page, {
+      name: "Files Test",
+      email: "files@client.test",
+      channel: "email",
+      message: "Quote attached",
+      everyMinutes: 600,
+      attach: { name: "Quote March.pdf", mimeType: "application/pdf", buffer: pdf },
+    });
+    const card = page.getByTestId("attachment-view");
+    await expect(card).toContainText("Quote March.pdf");
+    const download = page.waitForEvent("download");
+    await card.click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("Quote March.pdf");
+  });
+
   test("delete can be undone from the toast and restored from the Deleted tab", async ({ page }) => {
     await signUp(page);
     await createLoop(page, { name: "Undo Me", phone: "+91 90000 77777", channel: "whatsapp", message: "Please undo", everyMinutes: 600 });

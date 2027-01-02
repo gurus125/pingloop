@@ -15,6 +15,18 @@ export interface WhatsAppCredentials {
   templateHasBodyParam?: boolean;
   /** "message": {{1}} = message (default). "name_message": {{1}} = contact first name, {{2}} = message. */
   templateParams?: "message" | "name_message";
+  /** Approved templates with an IMAGE / DOCUMENT header, used to send attachments outside the 24h window. */
+  mediaTemplateImage?: string;
+  mediaTemplateDocument?: string;
+}
+
+/** WhatsApp caption limit for image/document messages. */
+export const WA_CAPTION_MAX = 1024;
+
+export interface WhatsAppMedia {
+  kind: "image" | "document";
+  id: string; // uploaded media id
+  filename: string;
 }
 
 export interface WhatsAppSendInput {
@@ -24,6 +36,32 @@ export interface WhatsAppSendInput {
   forceTemplate?: boolean;
   /** Used by templates with a name variable. */
   contactFirstName?: string;
+  /** Only pass media that can be sent (see planWhatsAppMedia). */
+  media?: WhatsAppMedia;
+}
+
+/**
+ * Decide whether an attachment can go with this WhatsApp message. Meta only allows media in
+ * session messages (inside the 24h window) or in templates that have a matching media header.
+ */
+export function planWhatsAppMedia(
+  creds: WhatsAppCredentials,
+  opts: { template: boolean; kind: "image" | "document"; bodyLength: number },
+): { send: true } | { send: false; reason: string } {
+  if (opts.template) {
+    const name = opts.kind === "image" ? creds.mediaTemplateImage : creds.mediaTemplateDocument;
+    if (!name) {
+      return {
+        send: false,
+        reason: `WhatsApp only allows attachments inside the 24-hour reply window or with an approved ${opts.kind === "image" ? "image" : "document"}-header template (Settings → Channels). The text was sent; the attachment will be retried with the next message.`,
+      };
+    }
+    return { send: true };
+  }
+  if (opts.bodyLength > WA_CAPTION_MAX) {
+    return { send: false, reason: `The message is longer than WhatsApp's ${WA_CAPTION_MAX}-character caption limit, so it was sent as text without the attachment.` };
+  }
+  return { send: true };
 }
 
 // Error codes that are worth retrying. Everything else is treated as permanent.
@@ -43,33 +81,50 @@ const HINTS: Record<number, string> = {
 export function buildWhatsAppPayload(creds: WhatsAppCredentials, input: WhatsAppSendInput) {
   const to = toWhatsAppRecipient(input.to);
   const template = input.forceTemplate || creds.useTemplate;
+  const media = input.media;
   if (template) {
-    if (!creds.templateName) throw new SendError("Template mode is on but no template name is configured", false, "config");
+    const mediaTemplate = media ? (media.kind === "image" ? creds.mediaTemplateImage : creds.mediaTemplateDocument) : undefined;
+    const name = mediaTemplate || creds.templateName;
+    if (!name) throw new SendError("Template mode is on but no template name is configured", false, "config");
+    const components: Array<Record<string, unknown>> = [];
+    if (media && mediaTemplate) {
+      components.push({
+        type: "header",
+        parameters: [
+          media.kind === "image" ? { type: "image", image: { id: media.id } } : { type: "document", document: { id: media.id, filename: media.filename } },
+        ],
+      });
+    }
+    if (creds.templateHasBodyParam !== false) {
+      components.push({
+        type: "body",
+        parameters:
+          creds.templateParams === "name_message"
+            ? [
+                { type: "text", text: (input.contactFirstName || "there").slice(0, 60) },
+                { type: "text", text: input.body.slice(0, 1024) },
+              ]
+            : [{ type: "text", text: input.body.slice(0, 1024) }],
+      });
+    }
     return {
       messaging_product: "whatsapp",
       recipient_type: "individual",
       to,
       type: "template",
-      template: {
-        name: creds.templateName,
-        language: { code: creds.templateLanguage || "en" },
-        ...(creds.templateHasBodyParam !== false
-          ? {
-              components: [
-                {
-                  type: "body",
-                  parameters:
-                    creds.templateParams === "name_message"
-                      ? [
-                          { type: "text", text: (input.contactFirstName || "there").slice(0, 60) },
-                          { type: "text", text: input.body.slice(0, 1024) },
-                        ]
-                      : [{ type: "text", text: input.body.slice(0, 1024) }],
-                },
-              ],
-            }
-          : {}),
-      },
+      template: { name, language: { code: creds.templateLanguage || "en" }, ...(components.length ? { components } : {}) },
+    };
+  }
+  if (media) {
+    return {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: media.kind,
+      [media.kind]:
+        media.kind === "image"
+          ? { id: media.id, ...(input.body ? { caption: input.body } : {}) }
+          : { id: media.id, filename: media.filename, ...(input.body ? { caption: input.body } : {}) },
     };
   }
   return {
@@ -112,24 +167,47 @@ export async function sendWhatsApp(
     /* non-JSON body */
   }
 
-  if (!res.ok) {
-    const err = (json.error ?? {}) as { code?: number; message?: string; error_data?: { details?: string } };
-    const code = err.code ?? res.status;
-    const transient = res.status >= 500 || res.status === 429 || TRANSIENT_CODES.has(code);
-    const hint = HINTS[code];
-    const detail = err.error_data?.details;
-    throw new SendError(
-      [err.message ?? `HTTP ${res.status}`, detail, hint].filter(Boolean).join(" — "),
-      transient,
-      String(code),
-    );
-  }
+  if (!res.ok) throw graphError(res, json);
 
   const messages = json.messages as Array<{ id: string; message_status?: string }> | undefined;
   const id = messages?.[0]?.id;
   if (!id) throw new SendError("WhatsApp accepted the request but returned no message id", false, "no_id");
   // "accepted" by the Cloud API == our "sent". Delivered/read only arrive via webhook.
   return { providerMessageId: id, provider: "whatsapp_cloud", status: "sent" };
+}
+
+function graphError(res: Response, json: Record<string, unknown>): SendError {
+  const err = (json.error ?? {}) as { code?: number; message?: string; error_data?: { details?: string } };
+  const code = err.code ?? res.status;
+  const transient = res.status >= 500 || res.status === 429 || TRANSIENT_CODES.has(code);
+  return new SendError([err.message ?? `HTTP ${res.status}`, err.error_data?.details, HINTS[code]].filter(Boolean).join(" — "), transient, String(code));
+}
+
+/** Upload a file to WhatsApp (POST /{phone-number-id}/media); returns the media id. */
+export async function uploadWhatsAppMedia(
+  creds: Pick<WhatsAppCredentials, "phoneNumberId" | "accessToken">,
+  file: { data: Buffer; mime: string; filename: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", file.mime);
+  form.append("file", new Blob([new Uint8Array(file.data)], { type: file.mime }), file.filename);
+  let res: Response;
+  try {
+    res = await fetchImpl(`${env.waGraphBase}/${env.waApiVersion}/${encodeURIComponent(creds.phoneNumberId)}/media`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${creds.accessToken}` },
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (e) {
+    throw new SendError(`Network error uploading the attachment to WhatsApp: ${(e as Error).message}`, true, "network");
+  }
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw graphError(res, json);
+  if (typeof json.id !== "string") throw new SendError("WhatsApp accepted the upload but returned no media id", false, "no_id");
+  return json.id;
 }
 
 export interface WaTemplate {
@@ -300,7 +378,11 @@ export function parseWhatsAppWebhook(body: unknown): { statuses: WaStatusEvent[]
           text = i?.button_reply?.title ?? i?.list_reply?.title ?? "[interactive reply]";
           buttonPayload = i?.button_reply?.id ?? i?.list_reply?.id;
         } else if (type === "reaction") text = `Reacted ${(m.reaction as { emoji?: string })?.emoji ?? ""}`.trim();
-        else text = `[${type} message]`;
+        else if (type === "image" || type === "video" || type === "document" || type === "audio" || type === "sticker") {
+          const media = (m[type] ?? {}) as { caption?: string; filename?: string };
+          const label = { image: "Photo", video: "Video", document: "Document", audio: "Voice message", sticker: "Sticker" }[type];
+          text = `[${label}${media.filename ? `: ${media.filename}` : ""}]${media.caption ? ` ${media.caption}` : ""}`;
+        } else text = `[${type} message]`;
         const from = String(m.from ?? "");
         const contact = v.contacts?.find((c) => c.wa_id === from);
         messages.push({

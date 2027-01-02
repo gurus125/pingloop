@@ -33,6 +33,7 @@ export interface EmailSendInput {
   inReplyTo?: string | null; // previous Message-ID in the thread
   signature?: string | null;
   unsubscribe?: { pageUrl: string; oneClickUrl: string } | null;
+  attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
 }
 
 /** Message body + optional signature + unsubscribe footer (text and HTML). */
@@ -153,6 +154,9 @@ export async function sendEmail(cfg: EmailConfig, input: EmailSendInput, fetchIm
           html: body.html,
           reply_to: cfg.replyTo || undefined,
           headers: { ...headers, "Message-ID": mid },
+          ...(input.attachments?.length
+            ? { attachments: input.attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64"), content_type: a.contentType })) }
+            : {}),
         }),
         signal: AbortSignal.timeout(20_000),
       });
@@ -178,6 +182,7 @@ export async function sendEmail(cfg: EmailConfig, input: EmailSendInput, fetchIm
       html: body.html,
       messageId: mid,
       headers,
+      attachments: input.attachments?.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
     });
     if (info.rejected && info.rejected.length > 0) {
       throw new SendError(`Recipient rejected by SMTP server: ${info.rejected.join(", ")}`, false, "rejected");

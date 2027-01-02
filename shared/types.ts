@@ -39,6 +39,7 @@ export interface Followup {
   lease_until: Date | null;
   escalate_after?: number | null;
   deleted_at?: Date | null;
+  attachment_id?: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -54,6 +55,9 @@ export interface Message {
   user_id: string;
   followup_id: string | null;
   contact_id: string | null;
+  attachment_id?: string | null;
+  /** Why an intended attachment wasn't sent with this message (shown in the thread). */
+  attachment_note?: string | null;
   direction: "outbound" | "inbound";
   channel: Channel;
   kind: "initial" | "followup" | "reply" | "test";
@@ -134,5 +138,13 @@ export interface MessageEvent {
   message_id: string;
   event: string;
   detail: Record<string, unknown> | null;
+  created_at: Date;
+}
+
+export interface AttachmentMeta {
+  id: string;
+  filename: string;
+  mime_type: "image/jpeg" | "image/png" | "application/pdf";
+  size_bytes: number;
   created_at: Date;
 }

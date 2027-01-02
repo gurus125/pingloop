@@ -10,7 +10,7 @@ import { dayLabel, relative, smartDate, timeOnly } from "@/lib/format";
 import { LoopActions } from "./loop-actions";
 import { MessageBubble } from "./message-bubble";
 import { SimulateReply } from "./simulate-reply";
-import type { Channel, Message, FollowupWithContact, MessageEvent } from "@shared/types";
+import type { Channel, Message, FollowupWithContact, MessageEvent, AttachmentMeta } from "@shared/types";
 
 export const metadata: Metadata = { title: "Loop" };
 
@@ -35,7 +35,7 @@ export default async function LoopPage({ params }: PageProps<"/loops/[id]">) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [{ profile }, data] = await Promise.all([
     requireUser(),
-    api<{ followup: FollowupWithContact; messages: Message[]; events: MessageEvent[]; channelModes: Record<string, string> }>(`/api/followups/${id}`),
+    api<{ followup: FollowupWithContact; messages: Message[]; events: MessageEvent[]; channelModes: Record<string, string>; attachments: AttachmentMeta[] }>(`/api/followups/${id}`),
   ]);
   const { followup: f, messages, events } = data;
   const tz = profile.timezone;
@@ -194,6 +194,8 @@ export default async function LoopPage({ params }: PageProps<"/loops/[id]">) {
                     retryCount: m.retry_count,
                     nextRetryAt: m.next_retry_at?.toISOString() ?? null,
                     at: (m.sent_at ?? m.created_at).toISOString(),
+                    attachment: m.attachment_id ? (data.attachments.find((a) => a.id === m.attachment_id) ?? null) : null,
+                    attachmentNote: m.attachment_note ?? null,
                   }}
                   events={events
                     .filter((e) => e.message_id === m.id)

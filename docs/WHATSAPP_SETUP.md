@@ -40,3 +40,13 @@ Button titles containing "later", "snooze" or "remind" are treated as snoozes ev
 - Add a real phone number in WhatsApp Manager, verify your business, and submit the app for review if required.
 - Messaging limits start at 250 business-initiated conversations per 24 hours and grow with quality. **Test connection** shows the quality rating and tier.
 - Only message people who opted in. PingLoop enforces STOP replies automatically.
+
+## Attachments (images and PDFs)
+A loop can carry one JPEG/PNG image or PDF (up to 5 MB). It is sent with the **first successful message on each channel**. Later follow-ups don't repeat it.
+
+WhatsApp rules (set by Meta, not PingLoop):
+- **Inside the 24-hour window** (the contact messaged you in the last 24 hours): the file goes as an image or document message, with your text as the caption (1,024 characters max).
+- **Outside the window**, Meta only allows approved templates. To send the file there, create a template with an **Image** header and/or a **Document** header. Give its body the same variables as your main template. Enter the names in **Settings → Channels → WhatsApp**.
+- With no matching media template, PingLoop sends the text template alone. It shows "file wasn't attached" on that message in the thread and tries again with the next follow-up. It never claims a file was delivered when it wasn't.
+
+Files are uploaded to WhatsApp once per phone number. The media id is reused for 25 days (Meta keeps them 30).

@@ -51,8 +51,11 @@ export const createFollowupSchema = z
     maxAttempts: z.number().int().min(1).max(50).default(3),
     stopOnReply: z.boolean().default(true),
     escalateAfter: z.number().int().min(1).max(49).optional().nullable(),
+    attachmentId: z.uuid().optional().nullable(),
   })
   .superRefine((v, ctx) => {
+    if (v.attachmentId && v.channels.includes("whatsapp") && v.initialMessage.length > 1024)
+      ctx.addIssue({ code: "custom", path: ["initialMessage"], message: "With an attachment, WhatsApp messages can be up to 1,024 characters" });
     if (v.escalateAfter && v.channels.length < 2)
       ctx.addIssue({ code: "custom", path: ["escalateAfter"], message: "Escalation needs two channels" });
     if (v.escalateAfter && v.escalateAfter >= v.maxAttempts)
@@ -106,6 +109,8 @@ export const whatsappIntegrationSchema = z.object({
   templateLanguage: z.string().trim().max(16).optional().default("en"),
   templateHasBodyParam: z.boolean().default(true),
   templateParams: z.enum(["message", "name_message"]).default("message"),
+  mediaTemplateImage: z.string().trim().max(512).optional().default(""),
+  mediaTemplateDocument: z.string().trim().max(512).optional().default(""),
 });
 
 export const emailIntegrationSchema = z.object({

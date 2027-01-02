@@ -36,7 +36,16 @@ export async function waitForMail(to: string, subject: RegExp, timeoutMs = 15_00
 
 export async function createLoop(
   page: Page,
-  opts: { name: string; phone?: string; email?: string; channel: "whatsapp" | "email" | "both"; message: string; followup?: string; everyMinutes?: number },
+  opts: {
+    name: string;
+    phone?: string;
+    email?: string;
+    channel: "whatsapp" | "email" | "both";
+    message: string;
+    followup?: string;
+    everyMinutes?: number;
+    attach?: { name: string; mimeType: string; buffer: Buffer };
+  },
 ) {
   await page.goto("/new");
   await page.waitForLoadState("networkidle");
@@ -46,6 +55,10 @@ export async function createLoop(
   await page.click(`[data-testid=channel-${opts.channel}]`);
   await page.fill("[data-testid=initial-message]", opts.message);
   if (opts.followup) await page.fill("[data-testid=followup-message]", opts.followup);
+  if (opts.attach) {
+    await page.getByTestId("attachment-input").setInputFiles(opts.attach);
+    await expect(page.getByTestId("attachment-chip")).toContainText(opts.attach.name.replace(/\.[^.]+$/, ""));
+  }
   if (opts.everyMinutes) {
     await page.locator("[data-testid=cadence-custom]").scrollIntoViewIfNeeded();
     await page.click("[data-testid=cadence-custom]");

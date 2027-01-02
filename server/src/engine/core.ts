@@ -21,7 +21,8 @@ import {
 } from "../../../shared/schedule";
 import { enqueueDeliver, enqueueTick } from "./queue";
 import { resolveChannel } from "../channels/integrations";
-import { sendWhatsApp, insideServiceWindow } from "../channels/whatsapp";
+import { sendWhatsApp, insideServiceWindow, planWhatsAppMedia, uploadWhatsAppMedia, type WhatsAppCredentials, type WhatsAppMedia } from "../channels/whatsapp";
+import { attachmentKind, type AttachmentRow } from "../data/attachments";
 import { sendEmail, messageIdHeader } from "../channels/email";
 import { SendError, type SendResult } from "../channels/types";
 import { renderVariables } from "../../../shared/template";
@@ -129,13 +130,25 @@ export async function processFollowup(followupId: string, now: Date = new Date()
     const esc = (f as Followup & { escalate_after?: number | null }).escalate_after;
     const attemptChannels = (f.channels as Channel[]).length > 1 && esc && decision.attemptNo <= esc ? [(f.channels as Channel[])[0]] : (f.channels as Channel[]);
     const messageIds: string[] = [];
+    // The attachment rides on the first successful message of each channel (retried until one carries it).
+    const attachmentId = (f as Followup & { attachment_id?: string | null }).attachment_id ?? null;
+    const alreadyAttached = attachmentId
+      ? new Set(
+          (
+            await tx<{ channel: string }[]>`
+              select distinct channel from messages
+               where followup_id = ${f.id} and direction = 'outbound' and attachment_id is not null and status <> 'failed'`
+          ).map((r) => r.channel),
+        )
+      : new Set<string>();
     for (const channel of attemptChannels) {
       const to = channel === "whatsapp" ? contact?.phone : contact?.email;
       const rows = await tx<Message[]>`
         insert into messages (user_id, followup_id, contact_id, direction, channel, kind, attempt_no,
-                              subject, body, to_address, status, scheduled_for)
+                              subject, body, to_address, status, scheduled_for, attachment_id)
         values (${f.user_id}, ${f.id}, ${f.contact_id}, 'outbound', ${channel}, ${decision.kind}, ${decision.attemptNo},
-                ${channel === "email" ? subject : null}, ${body}, ${to ?? null}, 'queued', ${f.next_run_at})
+                ${channel === "email" ? subject : null}, ${body}, ${to ?? null}, 'queued', ${f.next_run_at},
+                ${attachmentId && !alreadyAttached.has(channel) ? attachmentId : null})
         on conflict do nothing
         returning id`;
       if (rows[0]) messageIds.push(rows[0].id);
@@ -170,6 +183,15 @@ async function mockSend(): Promise<SendResult> {
 export type DeliverResult = "sent" | "simulated" | "failed" | "retry" | "skipped" | "deferred";
 
 /** Deliver one queued message through its channel. Safe to call repeatedly. */
+/** Upload once per phone number and reuse the media id for 25 days (WhatsApp keeps them 30). */
+async function whatsappMediaId(att: AttachmentRow, creds: WhatsAppCredentials): Promise<string> {
+  const fresh = att.wa_media_uploaded_at && Date.now() - att.wa_media_uploaded_at.getTime() < 25 * 86400_000;
+  if (att.wa_media_id && att.wa_media_phone_id === creds.phoneNumberId && fresh) return att.wa_media_id;
+  const id = await uploadWhatsAppMedia(creds, { data: att.data, mime: att.mime_type, filename: att.filename });
+  await sql`update attachments set wa_media_id = ${id}, wa_media_phone_id = ${creds.phoneNumberId}, wa_media_uploaded_at = now() where id = ${att.id}`;
+  return id;
+}
+
 export async function deliverMessage(messageId: string): Promise<DeliverResult> {
   // Claim: only a queued message whose retry time has come can move to "sending".
   const [msg] = await sql<Message[]>`
@@ -228,6 +250,10 @@ export async function deliverMessage(messageId: string): Promise<DeliverResult> 
         return "deferred";
       }
     }
+    const attachment = msg.attachment_id
+      ? ((await sql<AttachmentRow[]>`select * from attachments where id = ${msg.attachment_id}`)[0] ?? null)
+      : null;
+    let attachmentNote: string | null = null;
     if (resolved.mode === "mock") {
       result = await mockSend();
     } else if (resolved.type === "whatsapp") {
@@ -238,7 +264,14 @@ export async function deliverMessage(messageId: string): Promise<DeliverResult> 
         ? await sql<{ name: string; last_whatsapp_inbound_at: Date | null }[]>`select name, last_whatsapp_inbound_at from contacts where id = ${msg.contact_id}`
         : [];
       if (!resolved.creds.useTemplate && resolved.creds.templateName) forceTemplate = !insideServiceWindow(c?.last_whatsapp_inbound_at);
-      result = await sendWhatsApp(resolved.creds, { to: msg.to_address, body: msg.body, forceTemplate, contactFirstName: c?.name.split(/\s+/)[0] });
+      let media: WhatsAppMedia | undefined;
+      if (attachment) {
+        const kind = attachmentKind(attachment.mime_type);
+        const plan = planWhatsAppMedia(resolved.creds, { template: forceTemplate || !!resolved.creds.useTemplate, kind, bodyLength: msg.body.length });
+        if (plan.send) media = { kind, id: await whatsappMediaId(attachment, resolved.creds), filename: attachment.filename };
+        else attachmentNote = `"${attachment.filename}" wasn't attached: ${plan.reason}`;
+      }
+      result = await sendWhatsApp(resolved.creds, { to: msg.to_address, body: msg.body, forceTemplate, contactFirstName: c?.name.split(/\s+/)[0], media });
     } else {
       let inReplyTo: string | null = null;
       if (msg.followup_id && (msg.attempt_no ?? 1) > 1) {
@@ -261,14 +294,17 @@ export async function deliverMessage(messageId: string): Promise<DeliverResult> 
         signature: profile?.email_signature ?? null,
         // RFC 8058 one-click unsubscribe for automated follow-ups (not for one-off test sends).
         unsubscribe: msg.kind === "test" ? null : { pageUrl: unsubscribeUrl(msg.user_id, msg.to_address), oneClickUrl: oneClickUnsubscribeUrl(msg.user_id, msg.to_address) },
+        attachments: attachment ? [{ filename: attachment.filename, content: attachment.data, contentType: attachment.mime_type }] : undefined,
       });
     }
 
     await sql`update messages
                  set status = ${result.status}, provider = ${result.provider}, provider_message_id = ${result.providerMessageId},
                      is_mock = ${result.provider === "mock"}, sent_at = now(), error_code = null, error_message = null,
-                     next_retry_at = null
+                     next_retry_at = null,
+                     attachment_id = ${attachmentNote ? null : (msg.attachment_id ?? null)}, attachment_note = ${attachmentNote}
                where id = ${msg.id}`;
+    if (attachmentNote) await logEvent(msg.id, msg.user_id, "attachment_skipped", { reason: attachmentNote });
     await logEvent(msg.id, msg.user_id, result.status, {
       provider: result.provider,
       provider_message_id: result.providerMessageId,

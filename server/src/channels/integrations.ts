@@ -14,6 +14,8 @@ export interface WhatsAppConfigPublic {
   templateLanguage?: string;
   templateHasBodyParam?: boolean;
   templateParams?: "message" | "name_message";
+  mediaTemplateImage?: string;
+  mediaTemplateDocument?: string;
 }
 export interface WhatsAppSecrets {
   accessToken?: string;
@@ -143,6 +145,8 @@ export async function resolveChannel(userId: string, type: Channel): Promise<Res
         templateLanguage: cfg.templateLanguage,
         templateHasBodyParam: cfg.templateHasBodyParam,
         templateParams: cfg.templateParams,
+        mediaTemplateImage: cfg.mediaTemplateImage || undefined,
+        mediaTemplateDocument: cfg.mediaTemplateDocument || undefined,
       },
     };
   }

@@ -96,7 +96,7 @@ Status: `[x]` done · `[~]` partial · `[ ]` open · `[!]` blocked, with the rea
 - [x] WA-02 P1: Templates with several variables (contact name + message).
 - [x] WA-03 P1: Track the 24-hour customer-service window per contact; auto-use the template outside it.
 - [x] WA-04 P1: Handle account-level webhook errors and surface them on the Channels page.
-- [ ] WA-05 P2: Media attachments (image/PDF).
+- [x] WA-05 P2: Media attachments (image/PDF).
 - [x] WA-06 P1: Mark inbound messages as read through the API.
 - [x] WA-07 P1: Show phone-number quality rating and messaging tier.
 - [x] WA-08 P1: Step-by-step Meta setup guide in the app (test number → production number).

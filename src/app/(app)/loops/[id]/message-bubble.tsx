@@ -3,8 +3,9 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { ChannelIcon, MessageStatusIcon, messageStatusLabel } from "@/components/app/badges";
 import { timeOnly, relative } from "@/lib/format";
-import type { Channel, MessageStatus } from "@shared/types";
-import { RotateCw } from "lucide-react";
+import type { AttachmentMeta, Channel, MessageStatus } from "@shared/types";
+import { FileText, Paperclip, RotateCw } from "lucide-react";
+import { formatBytes } from "@/components/app/attachment-picker";
 
 interface Props {
   tz?: string;
@@ -22,8 +23,39 @@ interface Props {
     retryCount: number;
     nextRetryAt: string | null;
     at: string;
+    attachment?: AttachmentMeta | null;
+    attachmentNote?: string | null;
   };
   events: { event: string; at: string; detail: Record<string, unknown> | null }[];
+}
+
+/** The file sent with a message: an image preview, or a PDF card that downloads. */
+function AttachmentView({ a, out }: { a: AttachmentMeta; out: boolean }) {
+  const href = `/api/attachments/${a.id}`;
+  if (a.mime_type !== "application/pdf") {
+    return (
+      <a href={href} target="_blank" rel="noopener" className="block overflow-hidden rounded-xl border bg-card" data-testid="attachment-view">
+        {/* eslint-disable-next-line @next/next/no-img-element -- private, authenticated file */}
+        <img src={href} alt={a.filename} loading="lazy" className="max-h-56 w-full object-cover" />
+      </a>
+    );
+  }
+  return (
+    <a
+      href={href}
+      download={a.filename}
+      className={cn("flex items-center gap-2 rounded-xl border bg-card p-2 text-sm", out ? "ml-auto" : "")}
+      data-testid="attachment-view"
+    >
+      <span className="flex size-9 items-center justify-center rounded-lg bg-destructive/10">
+        <FileText className="size-4 text-destructive" />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{a.filename}</span>
+        <span className="block text-[11px] text-muted-foreground">PDF · {formatBytes(a.size_bytes)}</span>
+      </span>
+    </a>
+  );
 }
 
 const EVENT_LABEL: Record<string, string> = {
@@ -38,6 +70,7 @@ const EVENT_LABEL: Record<string, string> = {
   provider_read: "Provider: read / opened",
   provider_failed: "Provider: failed",
   received: "Received",
+  attachment_skipped: "Attachment not sent",
 };
 
 export function MessageBubble({ message: m, events, tz }: Props) {
@@ -45,11 +78,17 @@ export function MessageBubble({ message: m, events, tz }: Props) {
   const out = m.direction === "outbound";
   return (
     <div className={cn("flex", out ? "justify-end" : "justify-start")} data-testid={`bubble-${m.direction}`} data-status={m.status}>
+      <div className={cn("flex max-w-[85%] flex-col gap-1", out ? "items-end" : "items-start")}>
+      {m.attachment && (
+        <div className="w-64 max-w-full">
+          <AttachmentView a={m.attachment} out={out} />
+        </div>
+      )}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "max-w-[85%] rounded-2xl px-3 py-2 text-left text-[15px] shadow-sm transition",
+          "max-w-full rounded-2xl px-3 py-2 text-left text-[15px] shadow-sm transition",
           out ? "rounded-tr-md bg-bubble-out text-bubble-out-foreground" : "rounded-tl-md bg-bubble-in",
           m.status === "failed" && "ring-1 ring-destructive/40",
           m.isMock && "bg-[repeating-linear-gradient(135deg,transparent,transparent_8px,color-mix(in_oklch,var(--warning)_8%,transparent)_8px,color-mix(in_oklch,var(--warning)_8%,transparent)_16px)]",
@@ -61,6 +100,11 @@ export function MessageBubble({ message: m, events, tz }: Props) {
           {m.subject && m.channel === "email" && <span className="min-w-0 truncate font-normal">· {m.subject}</span>}
         </div>
         <div className="break-words whitespace-pre-wrap">{m.body}</div>
+        {m.attachmentNote && (
+          <div className="mt-1.5 flex gap-1 text-xs text-warning" data-testid="attachment-note">
+            <Paperclip className="mt-0.5 size-3 shrink-0" /> {m.attachmentNote}
+          </div>
+        )}
         {m.status === "failed" && m.errorMessage && <div className="mt-1.5 text-xs text-destructive">{m.errorMessage}</div>}
         {m.status === "queued" && m.retryCount > 0 && m.nextRetryAt && (
           <div className="mt-1.5 flex items-center gap-1 text-xs text-warning">
@@ -87,6 +131,7 @@ export function MessageBubble({ message: m, events, tz }: Props) {
           </ol>
         )}
       </button>
+      </div>
     </div>
   );
 }
