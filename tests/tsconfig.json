@@ -1,0 +1,27 @@
+{
+  "extends": "../server/tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "baseUrl": "..",
+    "paths": {
+      "@server/*": [
+        "server/src/*"
+      ],
+      "@shared/*": [
+        "shared/*"
+      ],
+      "@/*": [
+        "src/*"
+      ]
+    }
+  },
+  "include": [
+    "./**/*.ts",
+    "../server/src/**/*.ts",
+    "../shared/**/*.ts"
+  ]
+}

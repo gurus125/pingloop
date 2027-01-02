@@ -161,14 +161,14 @@ test.describe("follow-up loops", () => {
     // Stand-in for the native plugin (PingLoopNativePlugin.java); sessionStorage survives reloads.
     await page.addInitScript(() => {
       const log = (e: string) => sessionStorage.setItem("mock_log", (sessionStorage.getItem("mock_log") ?? "") + e + ";");
-      window.__pingloopNativeMock = {
+      (window as unknown as { __pingloopNativeMock: unknown }).__pingloopNativeMock = {
         biometricStatus: async () => ({ available: true, reason: "ok" }),
         authenticate: async () => {
           log("auth");
           if (sessionStorage.getItem("mock_allow") === "0") throw new Error("cancelled");
           return { ok: true };
         },
-        setSecureScreen: async ({ enabled }) => log(`secure:${enabled}`),
+        setSecureScreen: async ({ enabled }: { enabled: boolean }) => log(`secure:${enabled}`),
         pushConfigured: async () => ({ configured: false }),
       };
     });
